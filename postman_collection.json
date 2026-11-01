@@ -1,0 +1,920 @@
+{
+  "info": {
+    "name": "Community Emergency Response Platform - Milestone 2 API Collection",
+    "_postman_id": "9a8b7c6d-5e4f-3a2b-1c0d-e9f8a7b6c5d4",
+    "description": "Postman collection covering SOS Incident Management, Three-Tier Escalation, and Notification Delivery & Status Lifecycle for Milestone 2.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://127.0.0.1:8000",
+      "type": "string"
+    },
+    {
+      "key": "resident_token",
+      "value": "PLACEHOLDER_RESIDENT_TOKEN",
+      "type": "string"
+    },
+    {
+      "key": "responder_token",
+      "value": "PLACEHOLDER_SECURITY_TOKEN",
+      "type": "string"
+    },
+    {
+      "key": "incident_id",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "notification_id",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "job_id",
+      "value": "1",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Authentication",
+      "item": [
+        {
+          "name": "Sign In (Resident)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"username\": \"resident.test\", \"password\": \"TestPassword123!\"}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/login/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login",
+                ""
+              ]
+            }
+          }
+        },
+        {
+          "name": "Sign In (Security Responder)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"username\": \"security.test\", \"password\": \"TestPassword123!\"}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/login/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login",
+                ""
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Current User Profile",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{resident_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/me/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "me",
+                ""
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. SOS Incident Management",
+      "item": [
+        {
+          "name": "Trigger SOS Alert (Valid with GPS)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{resident_token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"category\": \"MEDICAL\", \"description\": \"Severe asthma attack, need nebulizer assistance.\", \"latitude\": 12.9715987, \"longitude\": 77.5945627, \"accuracy_meters\": 5.0, \"idempotency_key\": \"sos-postman-sample-01\"}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/incidents/sos/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "incidents",
+                "sos",
+                ""
+              ]
+            }
+          }
+        },
+        {
+          "name": "Trigger SOS Alert (Location Unavailable)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{resident_token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"category\": \"GENERAL_EMERGENCY\", \"description\": \"Immediate help needed at flat.\", \"latitude\": null, \"longitude\": null, \"idempotency_key\": \"sos-postman-sample-02\"}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/incidents/sos/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "incidents",
+                "sos",
+                ""
+              ]
+            }
+          }
+        },
+        {
+          "name": "Trigger SOS Alert - Unauthenticated (401 Error)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"category\": \"MEDICAL\"}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/incidents/sos/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "incidents",
+                "sos",
+                ""
+              ]
+            }
+          }
+        },
+        {
+          "name": "Trigger SOS Alert - Invalid Category (400 Error)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{resident_token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"category\": \"INVALID_ROBBERY_CATEGORY\"}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/incidents/sos/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "incidents",
+                "sos",
+                ""
+              ]
+            }
+          }
+        },
+        {
+          "name": "List Incidents (Scoped to User Role)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{resident_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/incidents/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "incidents",
+                ""
+              ]
+            }
+          }
+        },
+        {
+          "name": "Retrieve Incident Detail",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{resident_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/incidents/{{incident_id}}/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "incidents",
+                "{{incident_id}}",
+                ""
+              ]
+            }
+          }
+        },
+        {
+          "name": "Retrieve Incident Status",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{resident_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/incidents/{{incident_id}}/status/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "incidents",
+                "{{incident_id}}",
+                "status",
+                ""
+              ]
+            }
+          }
+        },
+        {
+          "name": "Post Incident Discussion Update",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{resident_token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"message\": \"Door is unlocked, first aid kit on table.\"}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/incidents/{{incident_id}}/add_update/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "incidents",
+                "{{incident_id}}",
+                "add_update",
+                ""
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Responder Coordination & Incident Actions",
+      "item": [
+        {
+          "name": "Accept & Respond Incident (Security Guard)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{responder_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/incidents/{{incident_id}}/accept/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "incidents",
+                "{{incident_id}}",
+                "accept",
+                ""
+              ]
+            }
+          }
+        },
+        {
+          "name": "Accept Incident - Resident Forbidden (403 Error)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{resident_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/incidents/{{incident_id}}/accept/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "incidents",
+                "{{incident_id}}",
+                "accept",
+                ""
+              ]
+            }
+          }
+        },
+        {
+          "name": "Resolve Incident (Security Guard / Responder)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{responder_token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"notes\": \"Assisted resident safely. Family informed, vitals stable.\"}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/incidents/{{incident_id}}/resolve/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "incidents",
+                "{{incident_id}}",
+                "resolve",
+                ""
+              ]
+            }
+          }
+        },
+        {
+          "name": "Resolve Incident - Resident Forbidden (403 Error)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{resident_token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"notes\": \"Resident closing own incident\"}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/incidents/{{incident_id}}/resolve/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "incidents",
+                "{{incident_id}}",
+                "resolve",
+                ""
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Notifications & Status Management",
+      "item": [
+        {
+          "name": "Get Notifications List (User Inbox)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{resident_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/notifications/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications",
+                ""
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Notifications Filtered by Incident",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{resident_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/notifications/?incident={{incident_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications",
+                ""
+              ],
+              "query": [
+                {
+                  "key": "incident",
+                  "value": "{{incident_id}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Single Notification Detail",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{resident_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/notifications/{{notification_id}}/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications",
+                "{{notification_id}}",
+                ""
+              ]
+            }
+          }
+        },
+        {
+          "name": "Patch Notification as Read (PATCH /api/notifications/{id}/read/)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{resident_token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"is_read\": true}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/notifications/{{notification_id}}/read/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications",
+                "{{notification_id}}",
+                "read",
+                ""
+              ]
+            }
+          }
+        },
+        {
+          "name": "Post Mark Notification Read (Legacy /mark-read/)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{resident_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/notifications/{{notification_id}}/mark-read/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications",
+                "{{notification_id}}",
+                "mark-read",
+                ""
+              ]
+            }
+          }
+        },
+        {
+          "name": "Post Mark All Notifications Read",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{resident_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/notifications/mark-all-read/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications",
+                "mark-all-read",
+                ""
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Incident Notifications (GET /api/incidents/{id}/notifications/)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{resident_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/incidents/{{incident_id}}/notifications/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "incidents",
+                "{{incident_id}}",
+                "notifications",
+                ""
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Incident Notifications - Unauthorized Resident (404 Error)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{other_resident_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/incidents/{{incident_id}}/notifications/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "incidents",
+                "{{incident_id}}",
+                "notifications",
+                ""
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Failure Handling and Retries",
+      "item": [
+        {
+          "name": "Retry Failed Incident Notifications (POST /api/incidents/{id}/notifications/retry/)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{resident_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/incidents/{{incident_id}}/notifications/retry/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "incidents",
+                "{{incident_id}}",
+                "notifications",
+                "retry",
+                ""
+              ]
+            }
+          }
+        },
+        {
+          "name": "Retry Notification Failed Jobs (POST /api/notifications/{id}/retry/)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{resident_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/notifications/{{notification_id}}/retry/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications",
+                "{{notification_id}}",
+                "retry",
+                ""
+              ]
+            }
+          }
+        },
+        {
+          "name": "Retry When No Failed Jobs (400 Error)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{resident_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/incidents/{{incident_id}}/notifications/retry/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "incidents",
+                "{{incident_id}}",
+                "notifications",
+                "retry",
+                ""
+              ]
+            }
+          }
+        },
+        {
+          "name": "List Notification Delivery Jobs",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{resident_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/notification-jobs/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notification-jobs",
+                ""
+              ]
+            }
+          }
+        },
+        {
+          "name": "Acknowledge Delivery Job Receipt",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{resident_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/notification-jobs/{{job_id}}/acknowledge/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notification-jobs",
+                "{{job_id}}",
+                "acknowledge",
+                ""
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Real-Time System Events",
+      "item": [
+        {
+          "name": "Poll System Events",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{resident_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/events/poll/?since_id=0",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "events",
+                "poll",
+                ""
+              ],
+              "query": [
+                {
+                  "key": "since_id",
+                  "value": "0"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Connect to Real-Time SSE Stream",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/events/stream/?token={{resident_token}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "events",
+                "stream",
+                ""
+              ],
+              "query": [
+                {
+                  "key": "token",
+                  "value": "{{resident_token}}"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

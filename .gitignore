@@ -1,0 +1,66 @@
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Python
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Django
+db.sqlite3
+staticfiles/
+
+# Node.js
+node_modules/
+dist/
+.npm/
+
+# Test results and reports
+playwright-report/
+test-results/
+coverage/
+.vitest/
+
+# Browser and tool caches
+.playwright/
+.cache/
+
+# IDE and editor
+.idea/
+.vscode/
+
+# Operating system
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs and temporary files
+*.log
+tmp/
+temp/
+
+
+.env
+.env.*
+!.env.example
+
+node_modules/
+dist/
+
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+playwright-report/
+test-results/
+coverage/
