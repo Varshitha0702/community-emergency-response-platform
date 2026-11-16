@@ -17,14 +17,19 @@ urlpatterns = [
     # Health Check API (Health of application, PostgreSQL connection, Celery/Redis)
     path('api/v1/health/', include('core.urls')),
 
-    # Auth & Account Management
+    # Auth & Account Management (supports both api/v1/auth/ and api/auth/)
     path('api/v1/auth/', include('accounts.urls')),
+    path('api/auth/', include('accounts.urls')),
 
     # Societies, Blocks, Towers & Flats Hierarchy
     path('api/v1/', include('societies.urls')),
 
     # SOS Alerting, Incidents & Notifications
     # SOS Alerting, Incidents & Notifications (supports both api/v1/ and api/ routing)
+    # Incident lifecycle & closure (Milestone 3 Steps 5-6)
+    path('api/v1/', include('incident_lifecycle.urls')),
+    path('api/', include('incident_lifecycle.urls')),
+
     path('api/v1/', include('incidents.urls')),
     path('api/', include('incidents.urls')),
 
@@ -33,3 +38,4 @@ urlpatterns = [
     path('api/docs/', SpectacularSwaggerView.as_view(url_name='schema'), name='swagger-ui'),
     path('api/redoc/', SpectacularRedocView.as_view(url_name='schema'), name='redoc'),
 ]
+

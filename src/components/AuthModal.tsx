@@ -78,13 +78,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [regPassword, setRegPassword] = useState('');
   const [regPasswordConfirm, setRegPasswordConfirm] = useState('');
   const [regRole, setRegRole] = useState<UserRole>('RESIDENT');
-  const [regSocietyId, setRegSocietyId] = useState<number>(1);
+  const [regSocietyId, setRegSocietyId] = useState<number | ''>('');
   const [regFlatNumber, setRegFlatNumber] = useState('');
   const [regInvitationToken, setRegInvitationToken] = useState('');
   const [regAcceptTerms, setRegAcceptTerms] = useState(false);
 
   // Societies list for signup
   const [societies, setSocieties] = useState<Society[]>([]);
+  const [loadingSocieties, setLoadingSocieties] = useState<boolean>(false);
 
   // Forgot password state
   const [forgotIdentifier, setForgotIdentifier] = useState('');
@@ -95,12 +96,26 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   useEffect(() => {
     if (isOpen) {
-      apiService.getSocieties().then((list) => {
-        setSocieties(list);
-        if (list.length > 0 && !regSocietyId) {
-          setRegSocietyId(list[0].id);
-        }
-      });
+      setLoadingSocieties(true);
+      apiService
+        .getSocieties()
+        .then((list) => {
+          setSocieties(list);
+          if (list.length > 0) {
+            setRegSocietyId((prev) =>
+              prev !== '' && list.some((s) => s.id === Number(prev)) ? prev : list[0].id
+            );
+          } else {
+            setRegSocietyId('');
+          }
+        })
+        .catch(() => {
+          setSocieties([]);
+          setRegSocietyId('');
+        })
+        .finally(() => {
+          setLoadingSocieties(false);
+        });
       setError(null);
       setSuccessMsg(null);
     }
@@ -180,6 +195,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       setError('You must accept the Emergency Services Terms and Privacy Policy to register.');
       return;
     }
+    if ((regRole === 'RESIDENT' || regRole === 'VOLUNTEER') && !regSocietyId) {
+      setError('Please select an active residential society to register.');
+      return;
+    }
     if (regRole === 'GUARDIAN' && !regInvitationToken.trim()) {
       setError('Guardians must provide an active invitation code or token provided by a resident.');
       return;
@@ -199,7 +218,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       last_name: regLastName.trim(),
       primary_role: regRole,
       password: regPassword,
-      society_id: regSocietyId,
+      society_id: regRole === 'GUARDIAN' ? undefined : Number(regSocietyId),
       flat_number: regRole === 'RESIDENT' ? regFlatNumber.trim() : undefined,
       invitation_token: regRole === 'GUARDIAN' ? regInvitationToken.trim() : undefined,
     });
@@ -660,33 +679,44 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </div>
             </div>
 
-            {/* Society & Unit (Resident) or Invitation Token (Guardian) */}
-            {regRole === 'RESIDENT' && (
-              <div className="grid grid-cols-2 gap-2 p-2.5 bg-slate-50 border border-slate-200 rounded-xl">
+            {/* Society & Unit (Resident / Volunteer) or Invitation Token (Guardian) */}
+            {(regRole === 'RESIDENT' || regRole === 'VOLUNTEER') && (
+              <div className={`grid ${regRole === 'RESIDENT' ? 'grid-cols-2' : 'grid-cols-1'} gap-2 p-2.5 bg-slate-50 border border-slate-200 rounded-xl`}>
                 <div className="space-y-1">
                   <label className="text-slate-700 font-semibold text-[10px]">Residential Society</label>
                   <select
+                    required
                     value={regSocietyId}
-                    onChange={(e) => setRegSocietyId(Number(e.target.value))}
-                    className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs"
+                    onChange={(e) => setRegSocietyId(e.target.value ? Number(e.target.value) : '')}
+                    disabled={loadingSocieties || societies.length === 0}
+                    className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs disabled:opacity-60"
                   >
-                    {societies.map((s) => (
-                      <option key={s.id} value={s.id}>{s.name}</option>
-                    ))}
-                    {societies.length === 0 && <option value={1}>Palm Meadows Estates</option>}
+                    {loadingSocieties ? (
+                      <option value="">Loading active societies...</option>
+                    ) : societies.length === 0 ? (
+                      <option value="">No active societies available</option>
+                    ) : (
+                      societies.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name}{s.city ? ` (${s.city})` : ''}
+                        </option>
+                      ))
+                    )}
                   </select>
                 </div>
-                <div className="space-y-1">
-                  <label className="text-slate-700 font-semibold text-[10px]">Block / Tower &amp; Flat</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Tower 1 - Flat 402"
-                    value={regFlatNumber}
-                    onChange={(e) => setRegFlatNumber(e.target.value)}
-                    className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-medium"
-                  />
-                </div>
+                {regRole === 'RESIDENT' && (
+                  <div className="space-y-1">
+                    <label className="text-slate-700 font-semibold text-[10px]">Block / Tower &amp; Flat</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. Tower 1 - Flat 402"
+                      value={regFlatNumber}
+                      onChange={(e) => setRegFlatNumber(e.target.value)}
+                      className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-medium"
+                    />
+                  </div>
+                )}
               </div>
             )}
 

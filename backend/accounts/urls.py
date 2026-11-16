@@ -11,6 +11,8 @@ from .views import (
     EmergencyContactViewSet,
     PasswordResetRequestView,
     PasswordResetConfirmView,
+    VolunteerAvailabilityView,
+    VolunteerListView,
 )
 
 router = DefaultRouter()
@@ -23,8 +25,10 @@ urlpatterns = [
     path('security-staff/', SecurityStaffListView.as_view(), name='auth-security-staff-list'),
     path('firebase/', FirebaseAuthBridgeView.as_view(), name='auth-firebase'),
     path('login/', CustomTokenObtainPairView.as_view(), name='token-obtain-pair'),
-    path('token/refresh/', TokenRefreshView.as_view(), name='token-refresh'),
+    path('token/refresh/', TokenRefreshView.as_view(authentication_classes=[]), name='token-refresh'),
     path('me/', CurrentUserProfileView.as_view(), name='current-user-profile'),
+    path('volunteer/availability/', VolunteerAvailabilityView.as_view(), name='volunteer-availability'),
+    path('volunteers/', VolunteerListView.as_view(), name='volunteers-list'),
     path('password/reset/', PasswordResetRequestView.as_view(), name='password-reset-request'),
     path('password/reset/confirm/', PasswordResetConfirmView.as_view(), name='password-reset-confirm'),
     path('', include(router.urls)),

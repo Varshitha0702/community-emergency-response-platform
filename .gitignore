@@ -64,3 +64,7 @@ __pycache__/
 playwright-report/
 test-results/
 coverage/
+# User uploaded media
+backend/media/
+
+tools/node/

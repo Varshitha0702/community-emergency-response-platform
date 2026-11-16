@@ -12,10 +12,12 @@ import {
   Send,
   MessageSquare,
   FileCheck,
+  WifiOff,
 } from 'lucide-react';
 import { EmergencyCategory, SOSPayload, Incident, User } from '../types/api';
 import { apiService } from '../services/api';
 import { geolocationService } from '../services/geolocation';
+import { useNetworkStatus } from './OfflineBanner';
 
 interface SOSEmergencyViewProps {
   currentUser: User;
@@ -38,6 +40,7 @@ export const SOSEmergencyView: React.FC<SOSEmergencyViewProps> = ({
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const isOnline = useNetworkStatus();
 
   const categories: Array<{ id: EmergencyCategory; label: string; desc: string; icon: string }> = [
     { id: 'MEDICAL', label: 'Medical Emergency', desc: 'Heart attack, stroke, acute breathlessness, seizure', icon: '🚑' },
@@ -85,6 +88,14 @@ export const SOSEmergencyView: React.FC<SOSEmergencyViewProps> = ({
   }, []);
 
   const handleConfirmAndTrigger = async () => {
+    if (!isOnline) {
+      setErrorMessage(
+        'Offline Mode: Emergency SOS requires an active network connection and cannot be dispatched offline. Please dial 112 or 100 directly.'
+      );
+      setShowConfirmModal(false);
+      return;
+    }
+
     setSubmitting(true);
     setErrorMessage(null);
     setShowConfirmModal(false);
@@ -248,14 +259,33 @@ export const SOSEmergencyView: React.FC<SOSEmergencyViewProps> = ({
 
         {/* 4. Activation Button */}
         <div className="pt-2">
+          {!isOnline && (
+            <div className="mb-3 p-3 bg-amber-50 border border-amber-300 rounded-xl text-xs text-amber-900 flex items-center gap-2">
+              <WifiOff className="w-4 h-4 text-amber-700 shrink-0" />
+              <span>
+                <strong>Offline Notice:</strong> Emergency SOS broadcasting is disabled because your device is offline.
+                Please contact society gate security or dial 112 / 100 directly.
+              </span>
+            </div>
+          )}
           <button
             type="button"
             onClick={() => setShowConfirmModal(true)}
-            disabled={submitting}
-            className="w-full py-4 bg-red-600 hover:bg-red-700 active:bg-red-800 disabled:opacity-50 text-white font-black text-lg uppercase tracking-wider rounded-xl shadow-lg flex items-center justify-center gap-3 transition-transform cursor-pointer"
+            disabled={submitting || !isOnline}
+            className={`w-full py-4 text-white font-black text-lg uppercase tracking-wider rounded-xl shadow-lg flex items-center justify-center gap-3 transition-transform ${
+              !isOnline
+                ? 'bg-slate-400 cursor-not-allowed opacity-60'
+                : 'bg-red-600 hover:bg-red-700 active:bg-red-800 disabled:opacity-50 cursor-pointer'
+            }`}
           >
             <ShieldAlert className="w-6 h-6 animate-pulse" />
-            <span>{submitting ? 'Triggering Emergency Alert...' : 'Activate Emergency SOS'}</span>
+            <span>
+              {submitting
+                ? 'Triggering Emergency Alert...'
+                : !isOnline
+                ? 'Offline: Emergency SOS Disabled'
+                : 'Activate Emergency SOS'}
+            </span>
           </button>
           <p className="text-[11px] text-slate-400 text-center mt-2">
             Dispatches immediately &bull; Acknowledgment response window starts at 120 seconds

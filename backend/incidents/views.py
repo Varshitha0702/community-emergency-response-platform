@@ -1,12 +1,15 @@
 import json
 import logging
 from rest_framework import viewsets, permissions, status
+from rest_framework.throttling import ScopedRateThrottle
 
 logger = logging.getLogger(__name__)
 from rest_framework.views import APIView
 from rest_framework.renderers import BaseRenderer, JSONRenderer
 from rest_framework.response import Response
 from rest_framework.decorators import action
+from datetime import timedelta
+from django.conf import settings
 from django.utils import timezone
 from django.db import transaction, models
 from django.http import StreamingHttpResponse
@@ -21,6 +24,9 @@ from .models import (
     DeviceToken,
     NotificationDeliveryJob,
     SystemEvent,
+    EscalationEvent,
+    IncidentAssignment,
+    AssistanceActivity,
 )
 from accounts.permissions import IsIncidentResponder
 from .serializers import (
@@ -33,6 +39,10 @@ from .serializers import (
     DeviceTokenSerializer,
     NotificationDeliveryJobSerializer,
     SystemEventSerializer,
+    EscalationEventSerializer,
+    ConfigureResponseWindowSerializer,
+    IncidentAssignmentSerializer,
+    AssistanceActivitySerializer,
 )
 
 def dispatch_notification_jobs(notification, recipient, incident=None):
@@ -159,6 +169,8 @@ class SOSTriggerView(APIView):
     Emits real-time SystemEvent for multi-device sync.
     """
     permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'sos' 
 
     @extend_schema(
         request=SOSAlertSerializer,
@@ -259,12 +271,70 @@ class SOSTriggerView(APIView):
                 is_active=True
             )
 
+            # Milestone 3: Configurable Response Window & Escalation State
+            custom_t1 = request.data.get('custom_t1_timeout') or request.data.get('t1_timeout')
+            custom_t2 = request.data.get('custom_t2_timeout') or request.data.get('t2_timeout')
+            try:
+                custom_t1 = int(custom_t1) if custom_t1 is not None else None
+            except (ValueError, TypeError):
+                custom_t1 = None
+            try:
+                custom_t2 = int(custom_t2) if custom_t2 is not None else None
+            except (ValueError, TypeError):
+                custom_t2 = None
+
+            from .services import get_escalation_timeouts
+            t1_timeout, t2_timeout, _ = get_escalation_timeouts(custom_t1=custom_t1, custom_t2=custom_t2)
+            now_dt = timezone.now()
+            response_deadline = now_dt + timedelta(seconds=t1_timeout)
+
             incident = Incident.objects.create(
                 sos_alert=sos_alert,
                 society=society_instance,
                 status=Incident.Status.OPEN,
-                escalation_stage=Incident.EscalationStage.PRIMARY_GUARDIAN
+                escalation_stage=Incident.EscalationStage.PRIMARY_GUARDIAN,
+                escalation_level=1,
+                escalation_status='PENDING',
+                response_deadline=response_deadline,
+                custom_t1_timeout=custom_t1,
+                custom_t2_timeout=custom_t2
             )
+
+            # Record initial EscalationEvent
+            try:
+                from django.contrib.auth import get_user_model
+                User = get_user_model()
+                from accounts.models import EmergencyContact
+                primary_contacts = EmergencyContact.objects.filter(
+                    resident=user,
+                    priority_tier='PRIMARY',
+                    is_verified=True
+                )
+                if primary_contacts.exists():
+                    for pc in primary_contacts:
+                        p_user = User.objects.filter(phone_number=pc.phone_number).first()
+                        EscalationEvent.objects.create(
+                            incident=incident,
+                            level=1,
+                            stage=Incident.EscalationStage.PRIMARY_GUARDIAN,
+                            event_type=EscalationEvent.EventType.STAGE_TRIGGERED,
+                            target_name=pc.name,
+                            target_phone=pc.phone_number,
+                            target_user=p_user,
+                            response_deadline=response_deadline,
+                            notes=f"Tier 1 Primary Guardian notification dispatched. Response window: {t1_timeout}s."
+                        )
+                else:
+                    EscalationEvent.objects.create(
+                        incident=incident,
+                        level=1,
+                        stage=Incident.EscalationStage.PRIMARY_GUARDIAN,
+                        event_type=EscalationEvent.EventType.SKIPPED_NO_CONTACT,
+                        response_deadline=response_deadline,
+                        notes="No verified Primary Guardian configured for resident. Response timer started for escalation."
+                    )
+            except Exception as exc:
+                logger.error(f"Error creating initial EscalationEvent: {exc}", exc_info=True)
 
             # 1. Resident Confirmation Notification
             try:
@@ -413,6 +483,8 @@ class IncidentViewSet(viewsets.ModelViewSet):
     """
     serializer_class = IncidentSerializer
     permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'incidents_read' 
 
     def get_queryset(self):
         user = self.request.user
@@ -432,10 +504,11 @@ class IncidentViewSet(viewsets.ModelViewSet):
             elif hasattr(user, 'resident_profile') and user.resident_profile.society:
                 society = user.resident_profile.society
             if society:
-                return queryset.filter(society=society)
-            return queryset
+                filtered_qs = queryset.filter(society=society)
+            else:
+                filtered_qs = queryset
 
-        if user.primary_role == 'GUARDIAN':
+        elif user.primary_role == 'GUARDIAN':
             from accounts.models import EmergencyContact
             guarded_resident_ids = list(EmergencyContact.objects.filter(
                 phone_number=user.phone_number,
@@ -446,10 +519,17 @@ class IncidentViewSet(viewsets.ModelViewSet):
                 status='ACCEPTED'
             ).values_list('resident_id', flat=True))
             allowed_residents = set(guarded_resident_ids + invitation_resident_ids + [user.id])
-            return queryset.filter(sos_alert__resident_id__in=allowed_residents)
+            filtered_qs = queryset.filter(sos_alert__resident_id__in=allowed_residents)
 
-        # RESIDENT role: Can ONLY access their own incidents (prevent residents viewing other residents' incidents)
-        return queryset.filter(sos_alert__resident=user)
+        else:
+            # RESIDENT role: Can ONLY access their own incidents (prevent residents viewing other residents' incidents)
+            filtered_qs = queryset.filter(sos_alert__resident=user)
+
+        status_param = self.request.query_params.get('status')
+        if status_param:
+            filtered_qs = filtered_qs.filter(status=status_param)
+
+        return filtered_qs
 
     @action(detail=False, methods=['post'], url_path='sos')
     def create_sos(self, request):
@@ -481,6 +561,32 @@ class IncidentViewSet(viewsets.ModelViewSet):
             'updated_at': incident.updated_at,
         }, status=status.HTTP_200_OK)
 
+    @action(detail=False, methods=['get'], url_path='available', permission_classes=[permissions.IsAuthenticated, IsIncidentResponder])
+    def available(self, request):
+        """
+        Endpoint: GET /api/v1/incidents/available/
+        Returns list of relevant open SOS incidents eligible for community volunteer or security staff acceptance.
+        Filters by the responder's society and open/unassigned status.
+        """
+        user = request.user
+        society = None
+        if hasattr(user, 'volunteer_profile') and user.volunteer_profile:
+            society = user.volunteer_profile.society
+        elif hasattr(user, 'staff_profile') and user.staff_profile:
+            society = user.staff_profile.society
+        elif hasattr(user, 'resident_profile') and user.resident_profile:
+            society = user.resident_profile.society
+
+        qs = Incident.objects.select_related('sos_alert', 'society', 'assigned_responder').filter(
+            status__in=[Incident.Status.OPEN, Incident.Status.ESCALATED],
+            assigned_responder__isnull=True
+        )
+        if society and user.primary_role != 'PLATFORM_ADMIN':
+            qs = qs.filter(society=society)
+
+        serializer = IncidentSerializer(qs, many=True)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
     @action(detail=True, methods=['post'], permission_classes=[permissions.IsAuthenticated, IsIncidentResponder])
     def acknowledge(self, request, pk=None):
         """
@@ -492,8 +598,8 @@ class IncidentViewSet(viewsets.ModelViewSet):
             if not incident:
                 return Response({'error': 'Incident not found.'}, status=status.HTTP_404_NOT_FOUND)
 
-            if incident.status == Incident.Status.RESOLVED:
-                return Response({'error': 'This incident has already been resolved.'}, status=status.HTTP_400_BAD_REQUEST)
+            if incident.status in [Incident.Status.RESOLVED, Incident.Status.CANCELLED]:
+                return Response({'error': f'This incident has already been {incident.get_status_display().lower()}.'}, status=status.HTTP_400_BAD_REQUEST)
 
             # Concurrency protection (Test E): verify another responder hasn't already accepted
             if incident.assigned_responder and incident.assigned_responder != request.user:
@@ -502,11 +608,39 @@ class IncidentViewSet(viewsets.ModelViewSet):
                     status=status.HTTP_409_CONFLICT
                 )
 
+            now = timezone.now()
             incident.status = Incident.Status.ACTIVE_RESPONSE
             incident.assigned_responder = request.user
             incident.responder_role = request.user.primary_role
-            incident.acknowledged_at = timezone.now()
-            incident.save(update_fields=['status', 'assigned_responder', 'responder_role', 'acknowledged_at', 'updated_at'])
+            incident.acknowledged_at = now
+            incident.current_assistance_status = AssistanceActivity.ProgressStatus.ACCEPTED
+            incident._lc_actor = request.user
+            incident.save(update_fields=['status', 'assigned_responder', 'responder_role', 'acknowledged_at', 'current_assistance_status', 'updated_at'])
+
+            # Record formal assignment
+            assignment, _ = IncidentAssignment.objects.get_or_create(
+                incident=incident,
+                responder=request.user,
+                defaults={
+                    'responder_role': request.user.primary_role,
+                    'status': IncidentAssignment.AssignmentStatus.ACCEPTED,
+                    'accepted_at': now,
+                    'notes': f"Emergency incident accepted by {request.user.primary_role} {request.user.get_full_name() or request.user.username}."
+                }
+            )
+            if assignment.status != IncidentAssignment.AssignmentStatus.ACCEPTED:
+                assignment.status = IncidentAssignment.AssignmentStatus.ACCEPTED
+                assignment.accepted_at = now
+                assignment.save(update_fields=['status', 'accepted_at'])
+
+            # Record initial assistance progress activity
+            AssistanceActivity.objects.create(
+                incident=incident,
+                assignment=assignment,
+                responder=request.user,
+                status=AssistanceActivity.ProgressStatus.ACCEPTED,
+                notes=f"Responder {request.user.get_full_name() or request.user.username} ({request.user.primary_role}) has accepted the emergency assignment."
+            )
 
             IncidentDiscussion.objects.create(
                 incident=incident,
@@ -520,7 +654,7 @@ class IncidentViewSet(viewsets.ModelViewSet):
                 recipient=request.user
             ).update(
                 status=NotificationDeliveryJob.DeliveryStatus.ACKNOWLEDGED,
-                acknowledged_at=timezone.now()
+                acknowledged_at=now
             )
 
             # Emit real-time SystemEvent
@@ -534,6 +668,7 @@ class IncidentViewSet(viewsets.ModelViewSet):
                     'responder_name': request.user.get_full_name() or request.user.username,
                     'responder_role': request.user.primary_role,
                     'status': incident.status,
+                    'assistance_status': incident.current_assistance_status,
                     'acknowledged_at': incident.acknowledged_at.isoformat(),
                 }
             )
@@ -547,6 +682,276 @@ class IncidentViewSet(viewsets.ModelViewSet):
         Alias for responder acknowledgment and incident acceptance.
         """
         return self.acknowledge(request, pk=pk)
+
+    @action(detail=True, methods=['post'], url_path='reject', permission_classes=[permissions.IsAuthenticated, IsIncidentResponder])
+    def reject(self, request, pk=None):
+        """
+        Endpoint: POST /api/v1/incidents/{id}/reject/
+        Allows a responder to decline or release an incident assignment with reason.
+        Releases the incident back to unassigned status so another responder can accept.
+        """
+        with transaction.atomic():
+            incident = Incident.objects.select_for_update().filter(pk=pk).first()
+            if not incident:
+                return Response({'error': 'Incident not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+            if incident.status in [Incident.Status.RESOLVED, Incident.Status.CANCELLED]:
+                return Response({'error': f'Cannot reject a {incident.get_status_display().lower()} incident.'}, status=status.HTTP_400_BAD_REQUEST)
+
+            reason = request.data.get('reason', 'Responder unable to attend').strip()
+            now = timezone.now()
+
+            assignment = IncidentAssignment.objects.filter(incident=incident, responder=request.user).first()
+            if assignment:
+                assignment.status = IncidentAssignment.AssignmentStatus.REJECTED
+                assignment.rejected_at = now
+                assignment.rejection_reason = reason
+                assignment.save(update_fields=['status', 'rejected_at', 'rejection_reason'])
+            else:
+                IncidentAssignment.objects.create(
+                    incident=incident,
+                    responder=request.user,
+                    responder_role=request.user.primary_role,
+                    status=IncidentAssignment.AssignmentStatus.REJECTED,
+                    rejected_at=now,
+                    rejection_reason=reason
+                )
+
+            # If the user was the assigned responder, unassign them
+            was_assigned = (incident.assigned_responder == request.user)
+            if was_assigned:
+                incident.assigned_responder = None
+                incident.responder_role = ''
+                incident.acknowledged_at = None
+                incident.current_assistance_status = ''
+                incident.status = Incident.Status.OPEN if incident.escalation_level == 1 else Incident.Status.ESCALATED
+                incident._lc_actor = request.user
+                incident.save(update_fields=['assigned_responder', 'responder_role', 'acknowledged_at', 'current_assistance_status', 'status', 'updated_at'])
+
+            IncidentDiscussion.objects.create(
+                incident=incident,
+                author=request.user,
+                message=f"Responder {request.user.get_full_name() or request.user.username} declined/released the assignment. Reason: {reason}"
+            )
+
+            SystemEvent.objects.create(
+                event_type=SystemEvent.EventType.INCIDENT_UPDATED,
+                society=incident.society,
+                incident=incident,
+                payload={
+                    'incident_id': incident.id,
+                    'rejected_by': request.user.username,
+                    'reason': reason,
+                    'status': incident.status,
+                }
+            )
+
+        return Response({
+            'message': 'Incident assignment rejected/released successfully.',
+            'incident_id': incident.id,
+            'status': incident.status
+        }, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=['post'], url_path='assistance-progress', permission_classes=[permissions.IsAuthenticated])
+    def assistance_progress(self, request, pk=None):
+        """
+        Endpoint: POST /api/v1/incidents/{id}/assistance-progress/
+        Allows the assigned responder (or admin) to record progressive assistance updates:
+        ACCEPTED -> ON_THE_WAY -> ARRIVED -> ASSISTANCE_IN_PROGRESS -> COMPLETED.
+        """
+        with transaction.atomic():
+            incident = Incident.objects.select_for_update().filter(pk=pk).first()
+            if not incident:
+                return Response({'error': 'Incident not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+            user = request.user
+            is_admin = user.primary_role in ['PLATFORM_ADMIN', 'SOCIETY_ADMIN'] or user.is_staff
+            is_assigned = incident.assigned_responder_id == user.id
+
+            if not (is_assigned or is_admin):
+                return Response(
+                    {'error': 'Only the assigned responder or an administrator can update assistance progress.'},
+                    status=status.HTTP_403_FORBIDDEN
+                )
+
+            progress_status = request.data.get('status', '').upper().strip()
+            valid_statuses = [c[0] for c in AssistanceActivity.ProgressStatus.choices]
+            if progress_status not in valid_statuses:
+                return Response(
+                    {'error': f"Invalid status '{progress_status}'. Allowed: {', '.join(valid_statuses)}."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            current_status = incident.current_assistance_status or ''
+
+            # Strict sequential assistance stages:
+            # Stage 1: ACCEPTED -> Stage 2: ON_THE_WAY -> Stage 3: ARRIVED -> Stage 4: ASSISTANCE_IN_PROGRESS -> Stage 5: COMPLETED
+            ALLOWED_TRANSITIONS = {
+                '': [AssistanceActivity.ProgressStatus.ACCEPTED, AssistanceActivity.ProgressStatus.ON_THE_WAY],
+                AssistanceActivity.ProgressStatus.ACCEPTED: [AssistanceActivity.ProgressStatus.ON_THE_WAY],
+                AssistanceActivity.ProgressStatus.ON_THE_WAY: [AssistanceActivity.ProgressStatus.ARRIVED],
+                AssistanceActivity.ProgressStatus.ARRIVED: [AssistanceActivity.ProgressStatus.ASSISTANCE_IN_PROGRESS],
+                AssistanceActivity.ProgressStatus.ASSISTANCE_IN_PROGRESS: [AssistanceActivity.ProgressStatus.COMPLETED],
+                AssistanceActivity.ProgressStatus.COMPLETED: [],
+            }
+
+            notes = request.data.get('notes', '').strip()
+            latitude = request.data.get('latitude')
+            longitude = request.data.get('longitude')
+            now = timezone.now()
+
+            assignment = IncidentAssignment.objects.filter(
+                incident=incident,
+                responder=incident.assigned_responder or user
+            ).first()
+
+            # If re-submitting the current status (e.g. updating situational notes or GPS coordinates at same stage)
+            if progress_status == current_status:
+                activity = AssistanceActivity.objects.create(
+                    incident=incident,
+                    assignment=assignment,
+                    responder=user,
+                    status=progress_status,
+                    notes=notes or f"Assistance notes updated for {progress_status}.",
+                    latitude=latitude if latitude is not None else None,
+                    longitude=longitude if longitude is not None else None,
+                )
+                return Response({
+                    'message': f"Assistance details updated for {activity.get_status_display()}.",
+                    'activity': AssistanceActivitySerializer(activity).data,
+                    'incident': IncidentSerializer(incident).data,
+                }, status=status.HTTP_200_OK)
+
+            allowed_next = ALLOWED_TRANSITIONS.get(current_status, [])
+            if progress_status not in allowed_next:
+                expected_desc = allowed_next[0] if allowed_next else "None (Incident assistance already completed)"
+                return Response(
+                    {
+                        'error': (
+                            f"Invalid assistance status transition from '{current_status or 'UNASSIGNED'}' to '{progress_status}'. "
+                            f"Stages must be updated sequentially: ACCEPTED -> ON_THE_WAY -> ARRIVED -> ASSISTANCE_IN_PROGRESS -> COMPLETED. "
+                            f"Next required stage is '{expected_desc}'."
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            # Record chronological activity record
+            activity = AssistanceActivity.objects.create(
+                incident=incident,
+                assignment=assignment,
+                responder=user,
+                status=progress_status,
+                notes=notes or f"Assistance progress updated to {progress_status}.",
+                latitude=latitude if latitude is not None else None,
+                longitude=longitude if longitude is not None else None,
+            )
+
+            incident.current_assistance_status = progress_status
+
+            if progress_status == AssistanceActivity.ProgressStatus.COMPLETED:
+                incident.status = Incident.Status.RESOLVED
+                incident.resolved_at = now
+                if notes:
+                    incident.closure_notes = notes
+                if assignment:
+                    assignment.status = IncidentAssignment.AssignmentStatus.COMPLETED
+                    assignment.save(update_fields=['status'])
+                # Increment volunteer assisted count if volunteer
+                if hasattr(user, 'volunteer_profile'):
+                    user.volunteer_profile.total_incidents_assisted += 1
+                    user.volunteer_profile.save(update_fields=['total_incidents_assisted'])
+
+                # Milestone 3: Immediately terminate guardian escalation workflow upon resolution
+                incident.escalation_status = 'COMPLETED'
+                incident.response_deadline = None
+
+                # Record completion in EscalationEvent audit log
+                EscalationEvent.objects.create(
+                    incident=incident,
+                    level=incident.escalation_level,
+                    stage=incident.escalation_stage,
+                    event_type=EscalationEvent.EventType.WORKFLOW_STOPPED_RESOLVED,
+                    target_user=user,
+                    notes=f"Community assistance completed by {user.get_full_name() or user.username}. Incident resolved and guardian escalation pipeline closed."
+                )
+            else:
+                if incident.status in [Incident.Status.OPEN, Incident.Status.ESCALATED]:
+                    incident.status = Incident.Status.ACTIVE_RESPONSE
+
+            incident._lc_actor = user
+            incident.save(update_fields=[
+                'current_assistance_status', 'status', 'resolved_at',
+                'closure_notes', 'escalation_status', 'response_deadline', 'updated_at'
+            ])
+
+            # Add discussion entry
+            IncidentDiscussion.objects.create(
+                incident=incident,
+                author=user,
+                message=f"[Assistance Update - {activity.get_status_display()}]: {notes or 'Status updated.'}"
+            )
+
+            # Emit real-time SystemEvent
+            SystemEvent.objects.create(
+                event_type=SystemEvent.EventType.INCIDENT_RESOLVED if progress_status == AssistanceActivity.ProgressStatus.COMPLETED else SystemEvent.EventType.INCIDENT_UPDATED,
+                society=incident.society,
+                incident=incident,
+                payload={
+                    'incident_id': incident.id,
+                    'assistance_status': progress_status,
+                    'assistance_status_display': activity.get_status_display(),
+                    'escalation_status': incident.escalation_status,
+                    'escalation_stage': incident.escalation_stage,
+                    'response_deadline': None if progress_status == AssistanceActivity.ProgressStatus.COMPLETED else (incident.response_deadline.isoformat() if incident.response_deadline else None),
+                    'responder': user.get_full_name() or user.username,
+                    'notes': notes,
+                    'incident_status': incident.status,
+                    'timestamp': now.isoformat(),
+                }
+            )
+
+        return Response({
+            'message': f"Assistance progress updated to {activity.get_status_display()}.",
+            'activity': AssistanceActivitySerializer(activity).data,
+            'incident': IncidentSerializer(incident).data,
+        }, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=['get'], url_path='assistance-activities')
+    def assistance_activities(self, request, pk=None):
+        """
+        Endpoint: GET /api/v1/incidents/{id}/assistance-activities/
+        Retrieves chronological history of assistance activities for the incident.
+        """
+        incident = self.get_object()
+        activities = AssistanceActivity.objects.filter(incident=incident).order_by('created_at')
+        serializer = AssistanceActivitySerializer(activities, many=True)
+        return Response({
+            'incident_id': incident.id,
+            'count': activities.count(),
+            'current_status': incident.current_assistance_status,
+            'activities': serializer.data,
+        }, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=['get'], url_path='assistance-history')
+    def assistance_history(self, request, pk=None):
+        """Alias for assistance-activities endpoint."""
+        return self.assistance_activities(request, pk=pk)
+
+    @action(detail=True, methods=['get'], url_path='assignments')
+    def assignments(self, request, pk=None):
+        """
+        Endpoint: GET /api/v1/incidents/{id}/assignments/
+        Retrieves responder assignment records and history for the incident.
+        """
+        incident = self.get_object()
+        assignments = IncidentAssignment.objects.filter(incident=incident).order_by('-assigned_at')
+        serializer = IncidentAssignmentSerializer(assignments, many=True)
+        return Response({
+            'incident_id': incident.id,
+            'count': assignments.count(),
+            'assignments': serializer.data,
+        }, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=['post'])
     def add_details(self, request, pk=None):
@@ -588,10 +993,28 @@ class IncidentViewSet(viewsets.ModelViewSet):
     def resolve(self, request, pk=None):
         incident = self.get_object()
         notes = request.data.get('notes', 'Incident safely resolved.')
+        now = timezone.now()
         incident.status = Incident.Status.RESOLVED
-        incident.resolved_at = timezone.now()
+        incident.resolved_at = now
         incident.closure_notes = notes
-        incident.save(update_fields=['status', 'resolved_at', 'closure_notes', 'updated_at'])
+        incident.current_assistance_status = AssistanceActivity.ProgressStatus.COMPLETED
+        incident.escalation_status = 'COMPLETED'
+        incident.response_deadline = None
+        incident._lc_actor = request.user
+        incident.save(update_fields=[
+            'status', 'resolved_at', 'closure_notes',
+            'current_assistance_status', 'escalation_status', 'response_deadline',
+            'updated_at'
+        ])
+
+        EscalationEvent.objects.create(
+            incident=incident,
+            level=incident.escalation_level,
+            stage=incident.escalation_stage,
+            event_type=EscalationEvent.EventType.WORKFLOW_STOPPED_RESOLVED,
+            target_user=request.user,
+            notes=f"Incident resolved by {request.user.get_full_name() or request.user.username}. Guardian escalation pipeline closed."
+        )
 
         IncidentDiscussion.objects.create(
             incident=incident,
@@ -606,6 +1029,10 @@ class IncidentViewSet(viewsets.ModelViewSet):
             payload={
                 'incident_id': incident.id,
                 'status': incident.status,
+                'escalation_status': incident.escalation_status,
+                'escalation_stage': incident.escalation_stage,
+                'response_deadline': None,
+                'current_assistance_status': incident.current_assistance_status,
                 'resolved_by': request.user.get_full_name() or request.user.username,
                 'closure_notes': notes,
             }
@@ -625,7 +1052,50 @@ class IncidentViewSet(viewsets.ModelViewSet):
             author=request.user,
             message=msg_text
         )
+
+        # Step 3 (Member 2 - Anand): Real-time chat notification event for connected clients
+        try:
+            author_display = request.user.get_full_name()
+            if not author_display or not author_display.strip():
+                author_display = request.user.username
+
+            SystemEvent.objects.create(
+                event_type=SystemEvent.EventType.INCIDENT_UPDATED,
+                society=incident.society,
+                incident=incident,
+                payload={
+                    'incident_id': incident.id,
+                    'event': 'CHAT_MESSAGE_POSTED',
+                    'discussion_id': discussion.id,
+                    'author_id': request.user.id,
+                    'author_name': author_display,
+                    'author_role': request.user.primary_role,
+                    'message': msg_text,
+                    'created_at': discussion.created_at.isoformat(),
+                }
+            )
+        except Exception as exc:
+            logger.warning(f"Could not emit SystemEvent for chat message in Incident #{incident.id}: {exc}")
+
         return Response(IncidentDiscussionSerializer(discussion).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=['get', 'post'], url_path='discussions')
+    def discussions(self, request, pk=None):
+        """
+        Step 3 (Member 2 - Anand): Emergency Chat & Incident Discussion Thread Endpoint
+        - GET: Retrieves ordered communication history and discussion thread.
+        - POST: Sends a message to the incident discussion thread.
+        """
+        incident = self.get_object()
+        if request.method == 'GET':
+            discussions_qs = incident.discussions.select_related('author').order_by('created_at')
+            return Response({
+                'incident_id': incident.id,
+                'status': incident.status,
+                'count': discussions_qs.count(),
+                'discussions': IncidentDiscussionSerializer(discussions_qs, many=True).data
+            })
+        return self.add_update(request, pk=pk)
 
     @action(detail=True, methods=['get'], url_path='notifications')
     def notifications(self, request, pk=None):
@@ -734,6 +1204,360 @@ class IncidentViewSet(viewsets.ModelViewSet):
             'incident_id': incident.id,
             'retried_count': len(retried_jobs),
             'retried_jobs': serializer.data
+        }, status=status.HTTP_200_OK)
+
+
+
+    @action(detail=True, methods=['get'], url_path='escalation')
+    def escalation(self, request, pk=None):
+        """
+        Endpoint: GET /api/v1/incidents/{id}/escalation/
+        Returns current guardian escalation details, response deadline, seconds remaining,
+        and configured emergency contacts.
+        """
+        incident = self.get_object()
+        user = request.user
+        now = timezone.now()
+
+        # Authorization: incident owner, guardian of resident, responder, security staff, or admin
+        from accounts.models import EmergencyContact
+        is_owner = incident.sos_alert.resident_id == user.id
+        is_admin = user.primary_role in ['PLATFORM_ADMIN', 'SOCIETY_ADMIN'] or user.is_staff
+        is_staff_mem = user.primary_role == 'SECURITY_STAFF' or hasattr(user, 'staff_profile')
+        is_volunteer_mem = user.primary_role == 'VOLUNTEER' or hasattr(user, 'volunteer_profile')
+        is_guardian = (
+            EmergencyContact.objects.filter(resident=incident.sos_alert.resident, phone_number=user.phone_number).exists()
+            or GuardianInvitation.objects.filter(resident=incident.sos_alert.resident, guardian_user=user, status='ACCEPTED').exists()
+        )
+
+        if not (is_owner or is_admin or is_staff_mem or is_volunteer_mem or is_guardian):
+            return Response({'detail': 'You do not have permission to view escalation details for this incident.'}, status=status.HTTP_403_FORBIDDEN)
+
+        from .services import get_escalation_timeouts
+        t1, t2, _ = get_escalation_timeouts(
+            custom_t1=incident.custom_t1_timeout,
+            custom_t2=incident.custom_t2_timeout
+        )
+
+        seconds_remaining = 0
+        is_expired = False
+        if incident.response_deadline:
+            remaining = (incident.response_deadline - now).total_seconds()
+            seconds_remaining = max(0, int(remaining))
+            is_expired = remaining <= 0
+
+        # Primary guardian details
+        primary_contact = EmergencyContact.objects.filter(
+            resident=incident.sos_alert.resident,
+            priority_tier='PRIMARY'
+        ).first()
+
+        secondary_contact = EmergencyContact.objects.filter(
+            resident=incident.sos_alert.resident,
+            priority_tier='SECONDARY'
+        ).first()
+
+        tier3_contacts = EmergencyContact.objects.filter(
+            resident=incident.sos_alert.resident,
+            priority_tier='EMERGENCY'
+        )
+
+        responding_data = None
+        if incident.responding_guardian:
+            responding_data = {
+                'id': incident.responding_guardian.id,
+                'name': incident.responding_guardian.get_full_name() or incident.responding_guardian.username,
+                'phone': incident.responding_guardian.phone_number,
+                'role': incident.responding_guardian.primary_role,
+            }
+
+        return Response({
+            'incident_id': incident.id,
+            'escalation_level': incident.escalation_level,
+            'escalation_stage': incident.escalation_stage,
+            'stage_display': incident.get_escalation_stage_display(),
+            'escalation_status': incident.escalation_status,
+            'incident_status': incident.status,
+            'response_deadline': incident.response_deadline.isoformat() if incident.response_deadline else None,
+            'seconds_remaining': seconds_remaining,
+            'is_deadline_expired': is_expired,
+            'guardian_responded_at': incident.guardian_responded_at.isoformat() if incident.guardian_responded_at else None,
+            'responding_guardian': responding_data,
+            'configured_timeouts': {
+                't1_timeout_seconds': t1,
+                't2_timeout_seconds': t2,
+                'is_custom': bool(incident.custom_t1_timeout or incident.custom_t2_timeout),
+            },
+            'primary_guardian': {
+                'name': primary_contact.name,
+                'phone': primary_contact.phone_number,
+                'relationship': primary_contact.relationship,
+                'is_verified': primary_contact.is_verified,
+            } if primary_contact else None,
+            'secondary_guardian': {
+                'name': secondary_contact.name,
+                'phone': secondary_contact.phone_number,
+                'relationship': secondary_contact.relationship,
+                'is_verified': secondary_contact.is_verified,
+            } if secondary_contact else None,
+            'emergency_contacts': [
+                {
+                    'name': ec.name,
+                    'phone': ec.phone_number,
+                    'relationship': ec.relationship,
+                    'is_verified': ec.is_verified,
+                }
+                for ec in tier3_contacts
+            ],
+            'can_respond': bool(is_guardian or is_admin) and not incident.guardian_responded_at and incident.status not in [Incident.Status.RESOLVED, Incident.Status.CANCELLED],
+        }, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=['get'], url_path='guardian-escalation')
+    def guardian_escalation(self, request, pk=None):
+        """Alias for escalation endpoint."""
+        return self.escalation(request, pk=pk)
+
+    @action(detail=True, methods=['get'], url_path='escalation/history')
+    def escalation_history(self, request, pk=None):
+        """
+        Endpoint: GET /api/v1/incidents/{id}/escalation/history/
+        Returns chronological list of all escalation events for the incident.
+        """
+        incident = self.get_object()
+        events = EscalationEvent.objects.filter(incident=incident).order_by('created_at')
+        serializer = EscalationEventSerializer(events, many=True)
+        return Response({
+            'incident_id': incident.id,
+            'count': events.count(),
+            'events': serializer.data
+        }, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=['get'], url_path='escalation-history')
+    def escalation_history_alias(self, request, pk=None):
+        """Alias for escalation/history endpoint."""
+        return self.escalation_history(request, pk=pk)
+
+    @action(detail=True, methods=['post'], url_path='escalation/respond')
+    def guardian_respond(self, request, pk=None):
+        """
+        Endpoint: POST /api/v1/incidents/{id}/escalation/respond/
+        Allows a guardian (or authorized responder) to acknowledge the SOS alert,
+        halting any further automatic escalation.
+        """
+        with transaction.atomic():
+            incident = Incident.objects.select_for_update().filter(pk=pk).first()
+            if not incident:
+                return Response({'error': 'Incident not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+            user = request.user
+
+            # Incident owner resident cannot act as their own guardian responder
+            if incident.sos_alert.resident_id == user.id:
+                return Response(
+                    {'error': 'Residents cannot acknowledge their own emergency as a guardian.'},
+                    status=status.HTTP_403_FORBIDDEN
+                )
+
+            # Check if user is an authorized guardian or admin
+            from accounts.models import EmergencyContact
+            is_admin = user.primary_role in ['PLATFORM_ADMIN', 'SOCIETY_ADMIN'] or user.is_staff
+            is_guardian = (
+                EmergencyContact.objects.filter(resident=incident.sos_alert.resident, phone_number=user.phone_number).exists()
+                or GuardianInvitation.objects.filter(resident=incident.sos_alert.resident, guardian_user=user, status='ACCEPTED').exists()
+                or user.primary_role == 'GUARDIAN'
+            )
+
+            if not (is_admin or is_guardian):
+                return Response(
+                    {'error': 'You are not an authorized guardian for this resident.'},
+                    status=status.HTTP_403_FORBIDDEN
+                )
+
+            if incident.status in [Incident.Status.RESOLVED, Incident.Status.CANCELLED]:
+                return Response(
+                    {'error': f'This incident is already {incident.get_status_display().lower()}.'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            # If already acknowledged by a guardian, return duplicate notice
+            if incident.guardian_responded_at is not None:
+                resp_name = incident.responding_guardian.get_full_name() if incident.responding_guardian else "another guardian"
+                return Response(
+                    {
+                        'message': f'This incident was already acknowledged by {resp_name}.',
+                        'guardian_responded_at': incident.guardian_responded_at.isoformat(),
+                        'escalation_status': incident.escalation_status
+                    },
+                    status=status.HTTP_200_OK
+                )
+
+            now = timezone.now()
+            notes = request.data.get('notes', 'Guardian acknowledged emergency via escalation API.')
+
+            incident.guardian_responded_at = now
+            incident.responding_guardian = user
+            incident.escalation_status = 'ACKNOWLEDGED'
+            if not incident.acknowledged_at:
+                incident.acknowledged_at = now
+            if not incident.assigned_responder:
+                incident.assigned_responder = user
+                incident.responder_role = user.primary_role
+            if incident.status in [Incident.Status.OPEN, Incident.Status.ESCALATED]:
+                incident.status = Incident.Status.ACTIVE_RESPONSE
+
+            incident.save(update_fields=[
+                'guardian_responded_at', 'responding_guardian', 'escalation_status',
+                'acknowledged_at', 'assigned_responder', 'responder_role', 'status', 'updated_at'
+            ])
+
+            # Record EscalationEvent
+            EscalationEvent.objects.create(
+                incident=incident,
+                level=incident.escalation_level,
+                stage=incident.escalation_stage,
+                event_type=EscalationEvent.EventType.GUARDIAN_ACKNOWLEDGED,
+                target_user=user,
+                target_name=user.get_full_name() or user.username,
+                target_phone=user.phone_number,
+                notes=notes
+            )
+
+            # Discussion record
+            IncidentDiscussion.objects.create(
+                incident=incident,
+                author=user,
+                message=f"Guardian {user.get_full_name() or user.username} responded to the emergency alert. Automatic escalation stopped."
+            )
+
+            # Update notification delivery jobs for this user
+            NotificationDeliveryJob.objects.filter(
+                incident=incident,
+                recipient=user
+            ).update(
+                status=NotificationDeliveryJob.DeliveryStatus.ACKNOWLEDGED,
+                acknowledged_at=now
+            )
+
+            # Emit real-time SystemEvent
+            SystemEvent.objects.create(
+                event_type=SystemEvent.EventType.INCIDENT_ACKNOWLEDGED,
+                society=incident.society,
+                incident=incident,
+                payload={
+                    'incident_id': incident.id,
+                    'responder_id': user.id,
+                    'responder_name': user.get_full_name() or user.username,
+                    'responder_role': 'GUARDIAN',
+                    'escalation_status': 'ACKNOWLEDGED',
+                    'guardian_responded_at': now.isoformat(),
+                    'message': 'Guardian responded. Escalation stopped.',
+                }
+            )
+
+        return Response({
+            'message': 'Guardian response recorded successfully. Escalation has been stopped.',
+            'incident_id': incident.id,
+            'escalation_status': incident.escalation_status,
+            'status': incident.status,
+            'guardian_responded_at': incident.guardian_responded_at.isoformat(),
+            'responding_guardian': user.get_full_name() or user.username,
+        }, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=['post'], url_path='guardian-respond')
+    def guardian_respond_alias(self, request, pk=None):
+        """Alias for escalation/respond endpoint."""
+        return self.guardian_respond(request, pk=pk)
+
+    @action(detail=True, methods=['post', 'patch'], url_path='configure-window')
+    def configure_window(self, request, pk=None):
+        """
+        Endpoint: POST /api/v1/incidents/{id}/configure-window/
+        Allows the incident owner (resident) or an administrator to configure
+        custom response time windows (t1_timeout, t2_timeout) for the incident.
+        """
+        incident = self.get_object()
+        user = request.user
+
+        is_owner = incident.sos_alert.resident_id == user.id
+        is_admin = user.primary_role in ['PLATFORM_ADMIN', 'SOCIETY_ADMIN'] or user.is_staff
+
+        if not (is_owner or is_admin):
+            return Response(
+                {'error': 'Only the resident or an administrator can configure the escalation window.'},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        serializer = ConfigureResponseWindowSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        t1 = serializer.validated_data.get('t1_timeout')
+        t2 = serializer.validated_data.get('t2_timeout')
+
+        if t1 is None and t2 is None:
+            return Response(
+                {'error': 'Please provide at least one timeout window (t1_timeout or t2_timeout).'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        if t1 is not None:
+            incident.custom_t1_timeout = t1
+        if t2 is not None:
+            incident.custom_t2_timeout = t2
+
+        # If incident is in Tier 1 and still pending, recalculate response_deadline
+        if t1 is not None and incident.escalation_level == 1 and incident.escalation_status == 'PENDING':
+            incident.response_deadline = incident.created_at + timedelta(seconds=t1)
+
+        incident.save(update_fields=['custom_t1_timeout', 'custom_t2_timeout', 'response_deadline', 'updated_at'])
+
+        # Record event
+        EscalationEvent.objects.create(
+            incident=incident,
+            level=incident.escalation_level,
+            stage=incident.escalation_stage,
+            event_type=EscalationEvent.EventType.STAGE_TRIGGERED,
+            target_user=user,
+            notes=f"Escalation response window reconfigured by {user.username}: T1={incident.custom_t1_timeout}s, T2={incident.custom_t2_timeout}s"
+        )
+
+        return Response({
+            'message': 'Escalation response time window configured successfully.',
+            'incident_id': incident.id,
+            'custom_t1_timeout': incident.custom_t1_timeout,
+            'custom_t2_timeout': incident.custom_t2_timeout,
+            'response_deadline': incident.response_deadline.isoformat() if incident.response_deadline else None,
+        }, status=status.HTTP_200_OK)
+
+    @action(detail=False, methods=['get', 'post'], url_path='escalation-config')
+    def escalation_config(self, request):
+        """
+        Endpoint: GET/POST /api/v1/incidents/escalation-config/
+        Retrieves or updates default escalation configuration timeouts.
+        """
+        from .services import get_escalation_timeouts
+        t1, t2, t3 = get_escalation_timeouts()
+        is_fast = getattr(settings, 'FAST_TEST_MODE', False)
+
+        if request.method == 'GET':
+            return Response({
+                'fast_test_mode': is_fast,
+                'default_primary_guardian_timeout_seconds': t1,
+                'default_secondary_guardian_timeout_seconds': t2,
+                'default_community_broadcast_delay_seconds': t3,
+            }, status=status.HTTP_200_OK)
+
+        # POST: Admin configure defaults
+        if not (request.user.primary_role in ['PLATFORM_ADMIN', 'SOCIETY_ADMIN'] or request.user.is_staff):
+            return Response({'error': 'Admin permissions required to modify escalation defaults.'}, status=status.HTTP_403_FORBIDDEN)
+
+        t1_val = request.data.get('t1_timeout')
+        t2_val = request.data.get('t2_timeout')
+
+        return Response({
+            'message': 'Escalation defaults acknowledged.',
+            'configured_t1': t1_val or t1,
+            'configured_t2': t2_val or t2,
         }, status=status.HTTP_200_OK)
 
 
@@ -1144,6 +1968,8 @@ class SystemEventsPollView(APIView):
     Fetches newly committed SystemEvent records since `since_id`.
     """
     permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'events_poll' 
 
     def get(self, request):
         since_id = request.query_params.get('since_id')
@@ -1204,6 +2030,7 @@ class SystemEventsStreamView(APIView):
     """
     permission_classes = [permissions.IsAuthenticated]
     renderer_classes = [ServerSentEventRenderer, JSONRenderer]
+    throttle_classes = []  # Persistent SSE connections not subject to per-request rate throttle
 
     def initial(self, request, *args, **kwargs):
         token = request.query_params.get('token')

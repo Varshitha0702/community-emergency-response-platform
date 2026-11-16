@@ -23,7 +23,7 @@ def get_firebase_config() -> dict:
             # Check project root: backend/ -> ..
             config_file = settings.BASE_DIR.parent / 'firebase-applet-config.json'
             if config_file.exists():
-                with open(config_file, 'r', encoding='utf-8') as f:
+                with open(config_file, 'r', encoding='utf-8-sig') as f:
                     data = json.load(f)
                     if not config['api_key']:
                         config['api_key'] = data.get('apiKey', '')

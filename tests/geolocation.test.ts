@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from './test_harness';
 
 // Mock storage in Node
 class MockStorage implements Storage {

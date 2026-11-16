@@ -95,6 +95,36 @@ class Incident(models.Model):
     acknowledged_at = models.DateTimeField(null=True, blank=True)
     resolved_at = models.DateTimeField(null=True, blank=True)
     closure_notes = models.TextField(blank=True)
+
+    # Milestone 3 Step 1: Guardian Escalation Workflow Tracking
+    escalation_level = models.PositiveSmallIntegerField(default=1, db_index=True)
+    escalation_status = models.CharField(max_length=35, default='PENDING', db_index=True)
+    response_deadline = models.DateTimeField(null=True, blank=True, db_index=True)
+    guardian_responded_at = models.DateTimeField(null=True, blank=True)
+    responding_guardian = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='guardian_responded_incidents'
+    )
+    custom_t1_timeout = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text='Custom Primary Guardian timeout window in seconds.'
+    )
+    custom_t2_timeout = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text='Custom Secondary Guardian timeout window in seconds.'
+    )
+    current_assistance_status = models.CharField(
+        max_length=35,
+        blank=True,
+        default='',
+        help_text='Current volunteer assistance progress status (ACCEPTED, ON_THE_WAY, ARRIVED, ASSISTANCE_IN_PROGRESS, COMPLETED)'
+    )
+
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -375,3 +405,147 @@ class SystemEvent(models.Model):
     def __str__(self):
         return f"Event #{self.id} [{self.event_type}] at {self.created_at}"
 
+
+
+class EscalationEvent(models.Model):
+    """
+    Audit log of discrete guardian escalation transitions, notification attempts,
+    timeouts, and guardian responses for an incident.
+    """
+    class EventType(models.TextChoices):
+        STAGE_TRIGGERED = 'STAGE_TRIGGERED', 'Stage Triggered'
+        NOTIFICATION_SENT = 'NOTIFICATION_SENT', 'Notification Sent'
+        GUARDIAN_ACKNOWLEDGED = 'GUARDIAN_ACKNOWLEDGED', 'Guardian Responded'
+        TIMEOUT_EXPIRED = 'TIMEOUT_EXPIRED', 'Response Timeout Expired'
+        STAGE_ESCALATED = 'STAGE_ESCALATED', 'Stage Escalated'
+        SKIPPED_NO_CONTACT = 'SKIPPED_NO_CONTACT', 'Skipped: No Contact Configured'
+        WORKFLOW_STOPPED_RESOLVED = 'WORKFLOW_STOPPED_RESOLVED', 'Escalation Stopped: Incident Resolved'
+        WORKFLOW_STOPPED_CANCELLED = 'WORKFLOW_STOPPED_CANCELLED', 'Escalation Cancelled'
+
+    incident = models.ForeignKey(
+        Incident,
+        on_delete=models.CASCADE,
+        related_name='escalation_events',
+        db_index=True
+    )
+    level = models.PositiveSmallIntegerField(default=1, db_index=True)
+    stage = models.CharField(max_length=50)
+    event_type = models.CharField(max_length=50, choices=EventType.choices)
+    target_name = models.CharField(max_length=150, blank=True)
+    target_phone = models.CharField(max_length=20, blank=True)
+    target_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='escalation_events'
+    )
+    response_deadline = models.DateTimeField(null=True, blank=True)
+    notes = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        db_table = 'escalation_events'
+        ordering = ['created_at']
+
+    def __str__(self):
+        return f'EscalationEvent #{self.id} [Incident #{self.incident_id} L{self.level}: {self.event_type}]'
+
+
+class IncidentAssignment(models.Model):
+    """
+    Tracks responder (volunteer or security staff) assignment to an SOS incident.
+    Enforces exclusive acceptance, status transitions, and audit timestamps.
+    """
+    class AssignmentStatus(models.TextChoices):
+        PENDING = 'PENDING', 'Pending Acceptance'
+        ACCEPTED = 'ACCEPTED', 'Accepted'
+        REJECTED = 'REJECTED', 'Rejected'
+        CANCELLED = 'CANCELLED', 'Cancelled'
+        COMPLETED = 'COMPLETED', 'Completed'
+
+    incident = models.ForeignKey(
+        Incident,
+        on_delete=models.CASCADE,
+        related_name='assignments',
+        db_index=True
+    )
+    responder = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='incident_assignments',
+        db_index=True
+    )
+    responder_role = models.CharField(max_length=40, default='VOLUNTEER')
+    status = models.CharField(
+        max_length=20,
+        choices=AssignmentStatus.choices,
+        default=AssignmentStatus.ACCEPTED,
+        db_index=True
+    )
+    assigned_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    accepted_at = models.DateTimeField(null=True, blank=True)
+    rejected_at = models.DateTimeField(null=True, blank=True)
+    rejection_reason = models.TextField(blank=True)
+    notes = models.TextField(blank=True)
+
+    class Meta:
+        db_table = 'incident_assignments'
+        ordering = ['-assigned_at']
+        indexes = [
+            models.Index(fields=['incident', 'status']),
+            models.Index(fields=['responder', 'status']),
+        ]
+
+    def __str__(self):
+        return f"Assignment #{self.id} [Incident #{self.incident_id}] -> {self.responder.username} ({self.status})"
+
+
+class AssistanceActivity(models.Model):
+    """
+    Chronological progress and activity log for community assistance and responder progress.
+    Tracks status transitions: ACCEPTED -> ON_THE_WAY -> ARRIVED -> ASSISTANCE_IN_PROGRESS -> COMPLETED.
+    """
+    class ProgressStatus(models.TextChoices):
+        ACCEPTED = 'ACCEPTED', 'Accepted (Responding)'
+        ON_THE_WAY = 'ON_THE_WAY', 'On the Way'
+        ARRIVED = 'ARRIVED', 'Arrived on Scene'
+        ASSISTANCE_IN_PROGRESS = 'ASSISTANCE_IN_PROGRESS', 'Assistance in Progress'
+        COMPLETED = 'COMPLETED', 'Assistance Completed'
+
+    incident = models.ForeignKey(
+        Incident,
+        on_delete=models.CASCADE,
+        related_name='assistance_activities',
+        db_index=True
+    )
+    assignment = models.ForeignKey(
+        IncidentAssignment,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='activities'
+    )
+    responder = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='assistance_activities',
+        db_index=True
+    )
+    status = models.CharField(
+        max_length=30,
+        choices=ProgressStatus.choices,
+        default=ProgressStatus.ACCEPTED,
+        db_index=True
+    )
+    notes = models.TextField(blank=True)
+    latitude = models.DecimalField(max_digits=10, decimal_places=7, null=True, blank=True)
+    longitude = models.DecimalField(max_digits=10, decimal_places=7, null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        db_table = 'assistance_activities'
+        ordering = ['created_at']
+
+    def __str__(self):
+        return f"Activity #{self.id} [Incident #{self.incident_id}]: {self.status} by {self.responder.username}"

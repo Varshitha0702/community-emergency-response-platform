@@ -192,7 +192,7 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
 
                   <div>
                     <div className="flex items-center gap-2">
-                      <h4 className="font-bold text-slate-900 text-xs">{item.title}</h4>
+                      <h3 className="font-bold text-slate-900 text-xs">{item.title}</h3>
                       {!item.is_read && (
                         <span className="w-2 h-2 rounded-full bg-blue-600 shrink-0" />
                       )}

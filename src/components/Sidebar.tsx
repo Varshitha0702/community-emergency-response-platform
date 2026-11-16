@@ -11,6 +11,7 @@ import {
   Radio,
   Building2,
   X,
+  MessageSquare,
 } from 'lucide-react';
 import { User as UserType } from '../types/api';
 
@@ -56,6 +57,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: AlertTriangle,
       badge: activeIncidentsCount > 0 ? activeIncidentsCount : null,
       badgeColor: 'bg-red-500 text-white',
+    },
+    {
+      id: 'emergency-chat',
+      label: 'Emergency Chat',
+      icon: MessageSquare,
+      badge: activeIncidentsCount > 0 ? `${activeIncidentsCount} Live` : null,
+      badgeColor: 'bg-blue-600 text-white',
     },
     {
       id: 'community-requests',

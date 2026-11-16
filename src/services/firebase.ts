@@ -23,34 +23,98 @@ import {
   serverTimestamp,
   Unsubscribe,
 } from 'firebase/firestore';
-import rawFirebaseConfig from '../../firebase-applet-config.json';
+// Firebase applet config is optional. Keep it out of the static import graph so
+// local development works when the private/generated JSON file is not supplied.
+// Add the public Firebase web settings to the root .env.local when Firebase is used.
+const rawFirebaseConfig: {
+  apiKey?: string;
+  authDomain?: string;
+  projectId?: string;
+  storageBucket?: string;
+  messagingSenderId?: string;
+  appId?: string;
+  measurementId?: string;
+  firestoreDatabaseId?: string;
+  oAuthClientId?: string;
+} = {};
 
-// Read configuration from Vite environment variables (e.g. .env.local) with fallback to firebase-applet-config.json
+// Read optional Firebase web configuration from Vite environment variables.
 const env = typeof import.meta !== 'undefined' && import.meta.env ? (import.meta.env as Record<string, string | undefined>) : {};
+
+const resolvedProjectId =
+  env.VITE_FIREBASE_PROJECT_ID ||
+  rawFirebaseConfig.projectId ||
+  'community-emergency-resp-c87e5';
 
 export const firebaseConfig = {
   apiKey: env.VITE_FIREBASE_API_KEY || rawFirebaseConfig.apiKey || '',
-  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN || rawFirebaseConfig.authDomain || '',
-  projectId: env.VITE_FIREBASE_PROJECT_ID || rawFirebaseConfig.projectId || '',
-  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET || rawFirebaseConfig.storageBucket || '',
+  authDomain:
+    env.VITE_FIREBASE_AUTH_DOMAIN ||
+    rawFirebaseConfig.authDomain ||
+    (resolvedProjectId ? `${resolvedProjectId}.firebaseapp.com` : ''),
+  projectId: resolvedProjectId,
+  storageBucket:
+    env.VITE_FIREBASE_STORAGE_BUCKET ||
+    rawFirebaseConfig.storageBucket ||
+    (resolvedProjectId ? `${resolvedProjectId}.firebasestorage.app` : ''),
   messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID || rawFirebaseConfig.messagingSenderId || '',
   appId: env.VITE_FIREBASE_APP_ID || rawFirebaseConfig.appId || '',
+  measurementId: env.VITE_FIREBASE_MEASUREMENT_ID || rawFirebaseConfig.measurementId || 'G-YFQJCWBPHQ',
   firestoreDatabaseId: env.VITE_FIREBASE_FIRESTORE_DATABASE_ID || rawFirebaseConfig.firestoreDatabaseId || '',
   oAuthClientId: env.VITE_FIREBASE_OAUTH_CLIENT_ID || (rawFirebaseConfig as { oAuthClientId?: string }).oAuthClientId || '',
 };
 
-// Initialize Firebase App
-export const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
+// Safe initialization of Firebase App to prevent crashes from blocking Django auth
+function initFirebaseApp() {
+  try {
+    if (getApps().length > 0) {
+      return getApp();
+    }
+    return initializeApp(firebaseConfig);
+  } catch (err) {
+    console.warn('[Firebase] App initialization warning:', err);
+    try {
+      return initializeApp({
+        apiKey: firebaseConfig.apiKey || 'dev-dummy-key',
+        projectId: firebaseConfig.projectId || 'community-emergency-resp-c87e5',
+      });
+    } catch {
+      return getApps()[0];
+    }
+  }
+}
 
-// Initialize Firebase Authentication
-export const auth = getAuth(app);
+export const app = initFirebaseApp();
+
+// Safe initialization of Firebase Authentication
+function initFirebaseAuth() {
+  try {
+    if (!app) return null as unknown as ReturnType<typeof getAuth>;
+    return getAuth(app);
+  } catch (err) {
+    console.warn('[Firebase] Auth initialization warning:', err);
+    return null as unknown as ReturnType<typeof getAuth>;
+  }
+}
+
+export const auth = initFirebaseAuth();
 export const googleAuthProvider = new GoogleAuthProvider();
 googleAuthProvider.setCustomParameters({ prompt: 'select_account' });
 
-// Initialize Firestore targeting the provisioned custom database ID if specified
-export const db = firebaseConfig.firestoreDatabaseId
-  ? getFirestore(app, firebaseConfig.firestoreDatabaseId)
-  : getFirestore(app);
+// Safe initialization of Firestore targeting custom database ID if specified
+function initFirestore() {
+  try {
+    if (!app) return null as unknown as ReturnType<typeof getFirestore>;
+    return firebaseConfig.firestoreDatabaseId
+      ? getFirestore(app, firebaseConfig.firestoreDatabaseId)
+      : getFirestore(app);
+  } catch (err) {
+    console.warn('[Firebase] Firestore initialization warning:', err);
+    return null as unknown as ReturnType<typeof getFirestore>;
+  }
+}
+
+export const db = initFirestore();
 
 export interface FirestoreEmergencyAlert {
   id?: string;
@@ -84,6 +148,9 @@ export const getDeviceId = (): string => {
 // Validate connection on boot as mandated by Firebase skill
 export async function validateFirestoreConnection(): Promise<boolean> {
   try {
+    if (!db || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
+      return false;
+    }
     // Attempt getDocFromServer to verify online status
     await getDocFromServer(doc(db, 'emergency_alerts', 'connection_health_check'));
     return true;
@@ -102,6 +169,10 @@ export async function validateFirestoreConnection(): Promise<boolean> {
  * Broadcast an emergency alert to Firestore for instant sub-second cross-device sounding
  */
 export async function broadcastAlertToFirestore(alert: FirestoreEmergencyAlert): Promise<string> {
+  if (!db) {
+    console.warn('[Firebase] Firestore not initialized; skipping broadcast.');
+    return '';
+  }
   const alertId = `sos_${alert.incident_id}`;
   const alertRef = doc(db, 'emergency_alerts', alertId);
 
@@ -149,6 +220,7 @@ export async function updateAlertInFirestore(
   incidentId: number,
   updates: Partial<Pick<FirestoreEmergencyAlert, 'status' | 'responder_name' | 'responder_role' | 'sound_alarm' | 'message'>>
 ): Promise<void> {
+  if (!db) return;
   const alertId = `sos_${incidentId}`;
   const alertRef = doc(db, 'emergency_alerts', alertId);
   const payload: Record<string, unknown> = {
@@ -168,6 +240,7 @@ export async function updateAlertInFirestore(
  * Remotely silence the loud siren for all connected devices
  */
 export async function silenceAlarmForAllDevices(incidentId: number): Promise<void> {
+  if (!db) return;
   const alertId = `sos_${incidentId}`;
   const alertRef = doc(db, 'emergency_alerts', alertId);
   await updateDoc(alertRef, {
@@ -183,6 +256,9 @@ export async function silenceAlarmForAllDevices(incidentId: number): Promise<voi
 export function subscribeToCrossDeviceAlerts(
   onAlertsChange: (alerts: FirestoreEmergencyAlert[]) => void
 ): Unsubscribe {
+  if (!db) {
+    return () => {};
+  }
   const alertsCol = collection(db, 'emergency_alerts');
 
   return onSnapshot(
@@ -243,7 +319,23 @@ export async function signInWithGoogle(): Promise<{
     return {
       success: false,
       errorCode: 'auth/missing-api-key',
-      error: `Firebase Web App API key required: Please copy the 'apiKey' value from your Firebase Console (Project settings > General > Your apps) for project '${firebaseConfig.projectId}' and paste it into firebase-applet-config.json or .env.local as VITE_FIREBASE_API_KEY.`,
+      error: `Firebase Web App API key required: Please configure VITE_FIREBASE_API_KEY in .env.local for project '${firebaseConfig.projectId}'.`,
+    };
+  }
+
+  if (!firebaseConfig.authDomain || !firebaseConfig.projectId) {
+    return {
+      success: false,
+      errorCode: 'auth/auth-domain-config-required',
+      error: `Firebase Auth Domain configuration required: Please configure VITE_FIREBASE_AUTH_DOMAIN in .env.local (e.g. '${firebaseConfig.projectId || 'community-emergency-resp-c87e5'}.firebaseapp.com').`,
+    };
+  }
+
+  if (!auth) {
+    return {
+      success: false,
+      errorCode: 'auth/initialization-failed',
+      error: 'Firebase Authentication service is not initialized.',
     };
   }
 
@@ -256,6 +348,14 @@ export async function signInWithGoogle(): Promise<{
     const code = errorObj?.code || '';
     const message = errorObj?.message || String(err);
     console.warn('[Firebase Auth] Sign in error with popup:', code, message);
+
+    if (code === 'auth/auth-domain-config-required' || message.includes('auth-domain-config-required')) {
+      return {
+        success: false,
+        errorCode: 'auth/auth-domain-config-required',
+        error: `Firebase Auth Domain configuration required: Please add VITE_FIREBASE_AUTH_DOMAIN="${firebaseConfig.projectId || 'community-emergency-resp-c87e5'}.firebaseapp.com" to your .env.local or firebase-applet-config.json.`,
+      };
+    }
 
     if (code === 'auth/unauthorized-domain' || message.includes('auth/unauthorized-domain')) {
       const currentHost = typeof window !== 'undefined' ? window.location.hostname : '127.0.0.1';
@@ -311,7 +411,9 @@ export async function signInWithGoogle(): Promise<{
  */
 export async function signOutFirebase(): Promise<void> {
   try {
-    await fbSignOut(auth);
+    if (auth) {
+      await fbSignOut(auth);
+    }
   } catch (err) {
     console.warn('[Firebase Auth] Sign out error:', err);
   }
@@ -321,6 +423,10 @@ export async function signOutFirebase(): Promise<void> {
  * Observe Firebase Authentication user state changes
  */
 export function subscribeToAuthState(callback: (user: FirebaseUser | null) => void): Unsubscribe {
+  if (!auth) {
+    callback(null);
+    return () => {};
+  }
   return onAuthStateChanged(auth, callback);
 }
 
@@ -328,6 +434,5 @@ export function subscribeToAuthState(callback: (user: FirebaseUser | null) => vo
  * Get current Firebase User if logged in
  */
 export function getCurrentFirebaseUser(): FirebaseUser | null {
-  return auth.currentUser;
+  return auth ? auth.currentUser : null;
 }
-

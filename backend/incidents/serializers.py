@@ -6,6 +6,9 @@ from .models import (
     NotificationRecord,
     CommunityAssistanceRequest,
     GuardianInvitation,
+    EscalationEvent,
+    IncidentAssignment,
+    AssistanceActivity,
 )
 
 class SOSAlertSerializer(serializers.ModelSerializer):
@@ -38,8 +41,29 @@ class SOSAlertSerializer(serializers.ModelSerializer):
 
 
 class IncidentDiscussionSerializer(serializers.ModelSerializer):
-    author_name = serializers.CharField(source='author.get_full_name', read_only=True)
+    author_name = serializers.SerializerMethodField()
     author_role = serializers.CharField(source='author.primary_role', read_only=True)
+    author_role_display = serializers.CharField(source='author.get_primary_role_display', read_only=True)
+    is_system = serializers.SerializerMethodField()
+
+    def get_author_name(self, obj):
+        if not obj.author:
+            return "System Notification"
+        full = obj.author.get_full_name()
+        return full.strip() if full and full.strip() else obj.author.username
+
+    def get_is_system(self, obj):
+        msg = (obj.message or '').strip()
+        # Checks for automated system markers or assistance updates
+        return (
+            not obj.author
+            or msg.startswith('[Assistance Update')
+            or msg.startswith('[System')
+            or 'has accepted the incident and is responding' in msg
+            or 'declined/released the assignment' in msg
+            or 'responded to the emergency alert. Automatic escalation stopped' in msg
+            or 'Incident resolved by' in msg
+        )
 
     class Meta:
         model = IncidentDiscussion
@@ -49,7 +73,62 @@ class IncidentDiscussionSerializer(serializers.ModelSerializer):
             'author',
             'author_name',
             'author_role',
+            'author_role_display',
+            'is_system',
             'message',
+            'created_at',
+        ]
+        read_only_fields = ['id', 'created_at']
+
+
+class IncidentAssignmentSerializer(serializers.ModelSerializer):
+    responder_name = serializers.CharField(source='responder.get_full_name', read_only=True)
+    responder_username = serializers.CharField(source='responder.username', read_only=True)
+    responder_phone = serializers.CharField(source='responder.phone_number', read_only=True)
+    status_display = serializers.CharField(source='get_status_display', read_only=True)
+
+    class Meta:
+        model = IncidentAssignment
+        fields = [
+            'id',
+            'incident',
+            'responder',
+            'responder_name',
+            'responder_username',
+            'responder_phone',
+            'responder_role',
+            'status',
+            'status_display',
+            'assigned_at',
+            'accepted_at',
+            'rejected_at',
+            'rejection_reason',
+            'notes',
+        ]
+        read_only_fields = ['id', 'assigned_at', 'accepted_at', 'rejected_at']
+
+
+class AssistanceActivitySerializer(serializers.ModelSerializer):
+    responder_name = serializers.CharField(source='responder.get_full_name', read_only=True)
+    responder_username = serializers.CharField(source='responder.username', read_only=True)
+    responder_role = serializers.CharField(source='responder.primary_role', read_only=True)
+    status_display = serializers.CharField(source='get_status_display', read_only=True)
+
+    class Meta:
+        model = AssistanceActivity
+        fields = [
+            'id',
+            'incident',
+            'assignment',
+            'responder',
+            'responder_name',
+            'responder_username',
+            'responder_role',
+            'status',
+            'status_display',
+            'notes',
+            'latitude',
+            'longitude',
             'created_at',
         ]
         read_only_fields = ['id', 'created_at']
@@ -57,10 +136,18 @@ class IncidentDiscussionSerializer(serializers.ModelSerializer):
 
 class IncidentSerializer(serializers.ModelSerializer):
     sos_alert = SOSAlertSerializer(read_only=True)
-    responder_name = serializers.CharField(source='assigned_responder.get_full_name', read_only=True, allow_null=True)
+    responder_name = serializers.SerializerMethodField()
+    assigned_responder_id = serializers.IntegerField(source='assigned_responder.id', read_only=True, allow_null=True)
     discussions = IncidentDiscussionSerializer(many=True, read_only=True)
+    assignments = IncidentAssignmentSerializer(many=True, read_only=True)
+    assistance_activities = AssistanceActivitySerializer(many=True, read_only=True)
     status_display = serializers.CharField(source='get_status_display', read_only=True)
     stage_display = serializers.CharField(source='get_escalation_stage_display', read_only=True)
+
+    def get_responder_name(self, obj):
+        if not obj.assigned_responder:
+            return None
+        return obj.assigned_responder.get_full_name() or obj.assigned_responder.username
 
     # Flattened read-only convenience fields for frontend components and direct API callers
     category = serializers.CharField(source='sos_alert.category', read_only=True)
@@ -97,11 +184,22 @@ class IncidentSerializer(serializers.ModelSerializer):
             'escalation_stage',
             'stage_display',
             'assigned_responder',
+            'assigned_responder_id',
             'responder_name',
             'responder_role',
             'acknowledged_at',
             'resolved_at',
             'closure_notes',
+            'escalation_level',
+            'escalation_status',
+            'response_deadline',
+            'guardian_responded_at',
+            'responding_guardian',
+            'custom_t1_timeout',
+            'custom_t2_timeout',
+            'current_assistance_status',
+            'assignments',
+            'assistance_activities',
             'discussions',
             'created_at',
             'updated_at',
@@ -258,3 +356,32 @@ class SystemEventSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ['id', 'created_at']
 
+
+
+class EscalationEventSerializer(serializers.ModelSerializer):
+    event_type_display = serializers.CharField(source='get_event_type_display', read_only=True)
+    target_user_name = serializers.CharField(source='target_user.get_full_name', read_only=True, allow_null=True)
+
+    class Meta:
+        model = EscalationEvent
+        fields = [
+            'id',
+            'incident',
+            'level',
+            'stage',
+            'event_type',
+            'event_type_display',
+            'target_name',
+            'target_phone',
+            'target_user',
+            'target_user_name',
+            'response_deadline',
+            'notes',
+            'created_at',
+        ]
+        read_only_fields = ['id', 'created_at']
+
+
+class ConfigureResponseWindowSerializer(serializers.Serializer):
+    t1_timeout = serializers.IntegerField(required=False, min_value=5, max_value=3600)
+    t2_timeout = serializers.IntegerField(required=False, min_value=5, max_value=3600)

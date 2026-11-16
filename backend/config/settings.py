@@ -50,6 +50,7 @@ INSTALLED_APPS = [
     'accounts',
     'societies',
     'incidents',
+    'incident_lifecycle',  # Milestone 3 Steps 5-6: lifecycle & closure (Member 3)
     'core',
 ]
 
@@ -87,27 +88,42 @@ TEMPLATES = [
 WSGI_APPLICATION = 'config.wsgi.application'
 ASGI_APPLICATION = 'config.asgi.application'
 
-# Database Configuration: PostgreSQL (Production default) with SQLite support for local dev/testing
-# Reads DB_ENGINE, DB_NAME, DB_USER, DB_PASSWORD, DB_HOST, DB_PORT from environment.
-DB_ENGINE = os.getenv('DB_ENGINE', 'django.db.backends.postgresql')
-DB_NAME = os.getenv('DB_NAME', 'community_emergency_db')
-DB_USER = os.getenv('DB_USER', 'emergency_admin')
-DB_PASSWORD = os.getenv('DB_PASSWORD', 'emergency_secure_password_2026')
-DB_HOST = os.getenv('DB_HOST', 'localhost')
-DB_PORT = os.getenv('DB_PORT', '5432')
+# Database Configuration: PostgreSQL (when configured) or SQLite (local dev/testing)
+# Ensures DB_ENGINE, DB_NAME, USE_SQLITE, and DATABASES['default'] are always consistent.
+_env_use_sqlite = os.getenv('USE_SQLITE')
+_env_db_engine = os.getenv('DB_ENGINE')
 DB_CONN_MAX_AGE = int(os.getenv('DB_CONN_MAX_AGE', '600'))
 
 RUNNING_TESTS = 'test' in sys.argv
-USE_SQLITE = RUNNING_TESTS or os.getenv('USE_SQLITE', 'True').lower() in ('true', '1', 't') or 'sqlite3' in DB_ENGINE
+if RUNNING_TESTS:
+    USE_SQLITE = True
+elif _env_use_sqlite is not None:
+    USE_SQLITE = _env_use_sqlite.strip().lower() in ('true', '1', 't', 'yes')
+elif _env_db_engine is not None:
+    USE_SQLITE = 'sqlite3' in _env_db_engine.lower()
+else:
+    USE_SQLITE = True
 
 if USE_SQLITE:
+    DB_ENGINE = 'django.db.backends.sqlite3'
+    DB_NAME = str(BASE_DIR / 'db.sqlite3')
+    DB_USER = ''
+    DB_PASSWORD = ''
+    DB_HOST = ''
+    DB_PORT = ''
     DATABASES = {
         'default': {
-            'ENGINE': 'django.db.backends.sqlite3',
+            'ENGINE': DB_ENGINE,
             'NAME': BASE_DIR / 'db.sqlite3',
         }
     }
 else:
+    DB_ENGINE = _env_db_engine or 'django.db.backends.postgresql'
+    DB_NAME = os.getenv('DB_NAME', 'community_emergency_db')
+    DB_USER = os.getenv('DB_USER', 'emergency_admin')
+    DB_PASSWORD = os.getenv('DB_PASSWORD', 'emergency_secure_password_2026')
+    DB_HOST = os.getenv('DB_HOST', 'localhost')
+    DB_PORT = os.getenv('DB_PORT', '5432')
     DATABASES = {
         'default': {
             'ENGINE': DB_ENGINE,
@@ -150,6 +166,7 @@ USE_TZ = True
 # Static files (CSS, JavaScript, Images)
 STATIC_URL = 'static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
+MEDIA_ROOT = BASE_DIR / 'media'
 
 # Default primary key field type
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
@@ -169,11 +186,15 @@ REST_FRAMEWORK = {
     'DEFAULT_THROTTLE_CLASSES': [
         'rest_framework.throttling.AnonRateThrottle',
         'rest_framework.throttling.UserRateThrottle',
+        'rest_framework.throttling.ScopedRateThrottle',
     ],
     'DEFAULT_THROTTLE_RATES': {
-        'anon': '100/day',
-        'user': '1000/day',
-        'sos': '10/minute',  # Rate limiting for SOS triggers
+        'anon': '200/hour',
+        'user': '10000/day',
+        'sos': '1000/minute',  # Rate limiting for SOS triggers
+        'events_poll': '120/minute',  # High-frequency scope for event sync fallback
+        'incidents_read': '300/minute',  # Scoped rate for incident roster queries
+        'volunteers': '120/minute',  # Scoped rate for volunteer availability checks
     },
     'EXCEPTION_HANDLER': 'rest_framework.views.exception_handler',
 }
@@ -197,6 +218,15 @@ CORS_ALLOWED_ORIGINS = [
     if origin.strip()
 ]
 CORS_ALLOW_CREDENTIALS = os.getenv('CORS_ALLOW_CREDENTIALS', 'True').lower() in ('true', '1')
+
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv(
+        'CSRF_TRUSTED_ORIGINS',
+        'http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173'
+    ).split(',')
+    if origin.strip()
+]
 
 # Celery Configuration
 CELERY_BROKER_URL = os.getenv('CELERY_BROKER_URL', 'redis://localhost:6379/0')

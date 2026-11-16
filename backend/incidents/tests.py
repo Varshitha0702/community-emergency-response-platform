@@ -371,7 +371,7 @@ class SOSIncidentManagementTests(APITestCase):
         )
 
         # Security Staff (authorized to respond across the society)
-        self.security_guard = User.objects.create_user(
+        self.security_user = User.objects.create_user(
             username="security.guard",
             email="guard@example.com",
             password="SecurePassword123!",
@@ -381,7 +381,7 @@ class SOSIncidentManagementTests(APITestCase):
             primary_role="SECURITY_STAFF"
         )
         StaffProfile.objects.create(
-            user=self.security_guard,
+            user=self.security_user,
             society=self.society,
             staff_role="SECURITY_GUARD",
             employee_id="SEC-101",
@@ -502,7 +502,7 @@ class SOSIncidentManagementTests(APITestCase):
         self.assertIn('created_at', status_res.data)
 
         # Security staff acknowledges incident
-        self.client.force_authenticate(user=self.security_guard)
+        self.client.force_authenticate(user=self.security_user)
         self.client.post(f'/api/v1/incidents/{incident_id}/acknowledge/')
 
         # Status endpoint now reflects ACTIVE_RESPONSE and assigned responder
@@ -557,7 +557,7 @@ class SOSIncidentManagementTests(APITestCase):
         self.assertNotIn(alice_incident_id, [inc['id'] for inc in bob_incidents])
 
         # 4. Security Guard (authorized responder) CAN access Alice's incident
-        self.client.force_authenticate(user=self.security_guard)
+        self.client.force_authenticate(user=self.security_user)
         guard_res = self.client.get(f'/api/v1/incidents/{alice_incident_id}/')
         self.assertEqual(guard_res.status_code, status.HTTP_200_OK)
         self.assertEqual(guard_res.data['id'], alice_incident_id)
@@ -596,7 +596,7 @@ class SOSIncidentManagementTests(APITestCase):
         self.assertEqual(update_res.status_code, status.HTTP_201_CREATED)
 
         # 5. Authorized responder (Security Staff) CAN accept and resolve
-        self.client.force_authenticate(user=self.security_guard)
+        self.client.force_authenticate(user=self.security_user)
         guard_ack = self.client.post(f'/api/v1/incidents/{incident_id}/accept/')
         self.assertEqual(guard_ack.status_code, status.HTTP_200_OK)
         self.assertEqual(guard_ack.data['status'], 'ACTIVE_RESPONSE')
@@ -921,16 +921,16 @@ class NotificationManagementTests(APITestCase):
         self.assertEqual(sos_res.status_code, status.HTTP_201_CREATED)
         incident_id = sos_res.data['id']
 
-        # ── Resident (owner) sees ALL notifications for their incident ──────────
+        # â”€â”€ Resident (owner) sees ALL notifications for their incident â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         inc_notifs_res = self.client.get(f'/api/v1/incidents/{incident_id}/notifications/')
         self.assertEqual(inc_notifs_res.status_code, status.HTTP_200_OK)
         results = inc_notifs_res.data if isinstance(inc_notifs_res.data, list) else inc_notifs_res.data.get('results', [])
 
         # setUp creates: resident_1, verified_guardian_user, security_user, vol_available
-        # → expect 3 notifications minimum (resident + verified guardian + security guard)
+        # â†’ expect 3 notifications minimum (resident + verified guardian + security guard)
         # (volunteer may add 1 more; unverified guardian must NOT appear)
         self.assertGreaterEqual(len(results), 3,
-            msg=f"Resident owner expected to see ≥3 notification records (resident + guardian + security); "
+            msg=f"Resident owner expected to see â‰¥3 notification records (resident + guardian + security); "
                 f"got {len(results)}. Possible filter regression.")
 
         # NOTE: NotificationRecordSerializer.recipient is a PrimaryKeyRelatedField (returns integer)
@@ -952,7 +952,7 @@ class NotificationManagementTests(APITestCase):
         self.assertNotIn(self.unverified_guardian_user.id, recipient_ids,
             "Unverified guardian must NOT be notified at SOS creation (only at Tier 2 escalation).")
 
-        # ── Each notification must include delivery jobs ──────────────────────
+        # â”€â”€ Each notification must include delivery jobs â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         for notif in results:
             self.assertIn('delivery_jobs', notif,
                 f"Notification #{notif['id']} is missing delivery_jobs field.")
@@ -961,7 +961,7 @@ class NotificationManagementTests(APITestCase):
             self.assertIn('IN_APP', channels,
                 f"Notification #{notif['id']} must have an IN_APP delivery job.")
 
-        # ── Verified guardian (non-owner) sees only their OWN notification ────
+        # â”€â”€ Verified guardian (non-owner) sees only their OWN notification â”€â”€â”€â”€
         self.client.force_authenticate(user=self.verified_guardian_user)
         guardian_res = self.client.get(f'/api/v1/incidents/{incident_id}/notifications/')
         self.assertEqual(guardian_res.status_code, status.HTTP_200_OK)
@@ -971,7 +971,7 @@ class NotificationManagementTests(APITestCase):
             self.assertEqual(notif['recipient'], self.verified_guardian_user.id,
                 "Guardian must only see their own notification record, not other recipients'.")
 
-        # ── Other (unrelated) resident cannot access the incident at all ──────
+        # â”€â”€ Other (unrelated) resident cannot access the incident at all â”€â”€â”€â”€â”€â”€
         self.client.force_authenticate(user=self.resident_2)
         other_res = self.client.get(f'/api/v1/incidents/{incident_id}/notifications/')
         self.assertEqual(other_res.status_code, status.HTTP_404_NOT_FOUND,
@@ -1001,7 +1001,7 @@ class NotificationManagementTests(APITestCase):
 
         # At minimum: resident (IN_APP + SMS) + guardian (IN_APP + SMS) + security (IN_APP + SMS) = 6
         self.assertGreaterEqual(len(jobs), 6,
-            msg=f"Incident owner expected to see ≥6 delivery jobs (2 each for resident, guardian, security); "
+            msg=f"Incident owner expected to see â‰¥6 delivery jobs (2 each for resident, guardian, security); "
                 f"got {len(jobs)}. Possible filter regression.")
 
         # NOTE: NotificationDeliveryJobSerializer.recipient is a PrimaryKeyRelatedField (returns integer)
@@ -1014,7 +1014,7 @@ class NotificationManagementTests(APITestCase):
         self.assertIn(self.security_user.id, recipient_ids,
             "Security guard's delivery jobs must be visible to incident owner.")
 
-        # ── Non-owner resident querying WITHOUT incident filter sees only own jobs ──
+        # â”€â”€ Non-owner resident querying WITHOUT incident filter sees only own jobs â”€â”€
         self.client.force_authenticate(user=self.resident_2)
         other_res = self.client.get('/api/v1/notification-jobs/')
         self.assertEqual(other_res.status_code, status.HTTP_200_OK)
@@ -1851,4 +1851,1216 @@ class IncidentAutomaticEscalationTests(APITestCase):
                 os.environ['ESCALATION_FAST_TEST_MODE'] = orig_env
             elif 'ESCALATION_FAST_TEST_MODE' in os.environ:
                 del os.environ['ESCALATION_FAST_TEST_MODE']
+
+
+
+from incidents.models import EscalationEvent
+
+class GuardianEscalationWorkflowTests(APITestCase):
+    """
+    Milestone 3 (Step 1): Comprehensive testing of the Guardian Escalation Workflow:
+    - Primary guardian notification
+    - Primary guardian response before timeout
+    - Primary guardian timeout
+    - Secondary guardian escalation
+    - Secondary guardian timeout
+    - Emergency contact escalation
+    - Missing guardian details handling
+    - Duplicate escalation prevention
+    - Incident already acknowledged stops escalation
+    - Role-based authorization controls
+    - Configurable response time windows
+    - Escalation history timeline
+    """
+    def setUp(self):
+        from unittest.mock import patch
+        self.apply_async_patcher = patch('incidents.tasks.escalate_incident_task.apply_async')
+        self.mock_apply_async = self.apply_async_patcher.start()
+
+        from societies.models import Society, Tower, Flat
+        from accounts.models import ResidentProfile, StaffProfile, VolunteerProfile, EmergencyContact
+        from incidents.models import Incident, EscalationEvent
+
+        self.society = Society.objects.create(
+            name="Palm Meadows Estates",
+            registration_code="SOC-PALM-M3",
+            emergency_desk_phone="+919876543300"
+        )
+        self.tower = Tower.objects.create(society=self.society, name="Tower B")
+        self.flat = Flat.objects.create(society=self.society, tower=self.tower, flat_number="202")
+
+        # Resident
+        self.resident = User.objects.create_user(
+            username="res_m3_user",
+            email="res_m3@example.com",
+            phone_number="+919811100001",
+            first_name="Anita",
+            last_name="Roy",
+            primary_role="RESIDENT"
+        )
+        ResidentProfile.objects.create(
+            user=self.resident,
+            society=self.society,
+            current_flat=self.flat
+        )
+
+        # Primary Guardian
+        self.primary_guardian = User.objects.create_user(
+            username="guard_prim_m3",
+            email="guard_prim_m3@example.com",
+            phone_number="+919811100002",
+            first_name="Ramesh",
+            last_name="Roy",
+            primary_role="GUARDIAN"
+        )
+        self.primary_contact = EmergencyContact.objects.create(
+            resident=self.resident,
+            name="Ramesh Roy",
+            phone_number="+919811100002",
+            relationship="Father",
+            priority_tier="PRIMARY",
+            is_verified=True
+        )
+
+        # Secondary Guardian
+        self.sec_guardian = User.objects.create_user(
+            username="guard_sec_m3",
+            email="guard_sec_m3@example.com",
+            phone_number="+919811100003",
+            first_name="Kavita",
+            last_name="Roy",
+            primary_role="GUARDIAN"
+        )
+        self.sec_contact = EmergencyContact.objects.create(
+            resident=self.resident,
+            name="Kavita Roy",
+            phone_number="+919811100003",
+            relationship="Mother",
+            priority_tier="SECONDARY",
+            is_verified=True
+        )
+
+        # Emergency Contact (Tier 3)
+        self.tier3_contact_user = User.objects.create_user(
+            username="tier3_contact_user",
+            email="tier3_contact@example.com",
+            phone_number="+919811100004",
+            first_name="Deepak",
+            last_name="Sharma",
+            primary_role="GUARDIAN"
+        )
+        self.tier3_contact = EmergencyContact.objects.create(
+            resident=self.resident,
+            name="Deepak Sharma",
+            phone_number="+919811100004",
+            relationship="Neighbor",
+            priority_tier="EMERGENCY",
+            is_verified=True
+        )
+
+        # Security staff
+        self.security_user = User.objects.create_user(
+            username="security_m3_user",
+            email="security_m3@example.com",
+            phone_number="+919811100005",
+            primary_role="SECURITY_STAFF"
+        )
+        StaffProfile.objects.create(
+            user=self.security_user,
+            society=self.society,
+            staff_role="SECURITY_GUARD",
+            is_on_duty=True
+        )
+
+        # Unrelated resident
+        self.other_resident = User.objects.create_user(
+            username="other_res_m3",
+            email="other_res_m3@example.com",
+            phone_number="+919811100099",
+            primary_role="RESIDENT"
+        )
+        ResidentProfile.objects.create(
+            user=self.other_resident,
+            society=self.society
+        )
+
+    def tearDown(self):
+        super().tearDown()
+        self.apply_async_patcher.stop()
+
+    def test_primary_guardian_notification_and_state_on_sos_creation(self):
+        """SOS creation initializes escalation level 1, response deadline, and records EscalationEvent."""
+        self.client.force_authenticate(user=self.resident)
+        res = self.client.post('/api/v1/incidents/sos/', {
+            'category': 'MEDICAL',
+            'idempotency_key': 'm3-test-sos-key-1'
+        }, format='json')
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+
+        incident_id = res.data['id']
+        incident = Incident.objects.get(id=incident_id)
+
+        # Escalation state fields initialized
+        self.assertEqual(incident.escalation_level, 1)
+        self.assertEqual(incident.escalation_stage, Incident.EscalationStage.PRIMARY_GUARDIAN)
+        self.assertEqual(incident.escalation_status, 'PENDING')
+        self.assertIsNotNone(incident.response_deadline)
+        self.assertIsNone(incident.guardian_responded_at)
+
+        # Primary guardian received notification
+        prim_notifs = NotificationRecord.objects.filter(incident=incident, recipient=self.primary_guardian)
+        self.assertTrue(prim_notifs.exists())
+
+        # EscalationEvent recorded
+        events = EscalationEvent.objects.filter(incident=incident, level=1)
+        self.assertTrue(events.exists())
+        init_event = events.first()
+        self.assertEqual(init_event.event_type, EscalationEvent.EventType.STAGE_TRIGGERED)
+        self.assertEqual(init_event.target_name, "Ramesh Roy")
+
+        # GET escalation details endpoint returns complete status
+        esc_res = self.client.get(f'/api/v1/incidents/{incident_id}/escalation/')
+        self.assertEqual(esc_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(esc_res.data['escalation_level'], 1)
+        self.assertEqual(esc_res.data['escalation_status'], 'PENDING')
+        self.assertGreater(esc_res.data['seconds_remaining'], 0)
+        self.assertEqual(esc_res.data['primary_guardian']['name'], 'Ramesh Roy')
+
+    def test_primary_guardian_response_before_timeout_stops_escalation(self):
+        """Primary guardian responding before timeout stops further automatic escalation."""
+        self.client.force_authenticate(user=self.resident)
+        res = self.client.post('/api/v1/incidents/sos/', {
+            'category': 'GENERAL_EMERGENCY',
+            'idempotency_key': 'm3-test-sos-key-2'
+        }, format='json')
+        incident_id = res.data['id']
+
+        # Guardian responds
+        self.client.force_authenticate(user=self.primary_guardian)
+        resp = self.client.post(f'/api/v1/incidents/{incident_id}/escalation/respond/', {
+            'notes': 'I am responding immediately to Anita.'
+        }, format='json')
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data['escalation_status'], 'ACKNOWLEDGED')
+
+        incident = Incident.objects.get(id=incident_id)
+        self.assertEqual(incident.escalation_status, 'ACKNOWLEDGED')
+        self.assertEqual(incident.status, Incident.Status.ACTIVE_RESPONSE)
+        self.assertIsNotNone(incident.guardian_responded_at)
+        self.assertEqual(incident.responding_guardian, self.primary_guardian)
+
+        # Verification: Attempting to run escalate_incident must be a no-op
+        from incidents.services import escalate_incident
+        success, msg = escalate_incident(incident_id, force=True)
+        self.assertFalse(success)
+        self.assertIn("already handled", msg)
+
+        # Escalation stage must remain PRIMARY_GUARDIAN
+        incident.refresh_from_db()
+        self.assertEqual(incident.escalation_stage, Incident.EscalationStage.PRIMARY_GUARDIAN)
+
+    def test_primary_guardian_timeout_escalates_to_secondary_guardian(self):
+        """When primary guardian response window expires, incident escalates to Secondary Guardian."""
+        from datetime import timedelta
+        from django.utils import timezone
+        from incidents.services import escalate_incident
+
+        self.client.force_authenticate(user=self.resident)
+        res = self.client.post('/api/v1/incidents/sos/', {
+            'category': 'FALL_ACCIDENT',
+            'idempotency_key': 'm3-test-sos-key-3'
+        }, format='json')
+        incident_id = res.data['id']
+
+        # Simulate timeout: move created_at back 130s
+        Incident.objects.filter(id=incident_id).update(created_at=timezone.now() - timedelta(seconds=130))
+
+        success, msg = escalate_incident(incident_id, custom_t1=120, force=False)
+        self.assertTrue(success)
+        self.assertIn("SECONDARY_GUARDIAN", msg)
+
+        incident = Incident.objects.get(id=incident_id)
+        self.assertEqual(incident.escalation_level, 2)
+        self.assertEqual(incident.escalation_stage, Incident.EscalationStage.SECONDARY_GUARDIAN)
+        self.assertEqual(incident.escalation_status, 'ESCALATED')
+
+        # Secondary guardian received Tier 2 notification
+        sec_notifs = NotificationRecord.objects.filter(incident=incident, recipient=self.sec_guardian)
+        self.assertTrue(sec_notifs.exists())
+
+        # EscalationEvent for stage escalation recorded
+        events = EscalationEvent.objects.filter(incident=incident, level=2, event_type=EscalationEvent.EventType.STAGE_ESCALATED)
+        self.assertTrue(events.exists())
+
+    def test_secondary_guardian_timeout_escalates_to_emergency_contacts(self):
+        """When secondary guardian does not respond in time, escalates to Tier 3 emergency contacts."""
+        from datetime import timedelta
+        from django.utils import timezone
+        from incidents.services import escalate_incident
+
+        self.client.force_authenticate(user=self.resident)
+        res = self.client.post('/api/v1/incidents/sos/', {
+            'category': 'GENERAL_EMERGENCY',
+            'idempotency_key': 'm3-test-sos-key-4'
+        }, format='json')
+        incident_id = res.data['id']
+
+        # Force escalate to Tier 2
+        escalate_incident(incident_id, force=True)
+
+        # Shift Tier 2 event timestamp back 190s to simulate Tier 2 timeout
+        for ev in SystemEvent.objects.filter(incident_id=incident_id, event_type=SystemEvent.EventType.INCIDENT_UPDATED):
+            if isinstance(ev.payload, dict) and ev.payload.get('escalation_stage') == 'SECONDARY_GUARDIAN':
+                SystemEvent.objects.filter(id=ev.id).update(created_at=timezone.now() - timedelta(seconds=190))
+
+        success, msg = escalate_incident(incident_id, custom_t2=180, force=False)
+        self.assertTrue(success)
+        self.assertIn("COMMUNITY_BROADCAST", msg)
+
+        incident = Incident.objects.get(id=incident_id)
+        self.assertEqual(incident.escalation_level, 3)
+        self.assertEqual(incident.escalation_stage, Incident.EscalationStage.COMMUNITY_BROADCAST)
+        self.assertEqual(incident.escalation_status, 'COMPLETED')
+
+        # Tier 3 Emergency contact received notification
+        tier3_notifs = NotificationRecord.objects.filter(incident=incident, recipient=self.tier3_contact_user)
+        self.assertTrue(tier3_notifs.exists())
+
+    def test_missing_guardian_details_handled_safely(self):
+        """A resident with no configured primary or secondary guardians creates SOS safely without crashing."""
+        self.client.force_authenticate(user=self.other_resident)
+        res = self.client.post('/api/v1/incidents/sos/', {
+            'category': 'GENERAL_ASSISTANCE',
+            'idempotency_key': 'm3-test-missing-guardian-key'
+        }, format='json')
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+
+        incident_id = res.data['id']
+        incident = Incident.objects.get(id=incident_id)
+        self.assertEqual(incident.escalation_level, 1)
+
+        # Safe fallback event recorded
+        events = EscalationEvent.objects.filter(incident=incident, event_type=EscalationEvent.EventType.SKIPPED_NO_CONTACT)
+        self.assertTrue(events.exists())
+
+        # Escalation details endpoint handles null guardians gracefully
+        det_res = self.client.get(f'/api/v1/incidents/{incident_id}/escalation/')
+        self.assertEqual(det_res.status_code, status.HTTP_200_OK)
+        self.assertIsNone(det_res.data['primary_guardian'])
+        self.assertIsNone(det_res.data['secondary_guardian'])
+
+    def test_duplicate_escalation_prevention(self):
+        """Calling escalation multiple times for the same stage performs the transition only once."""
+        from incidents.services import escalate_incident
+
+        self.client.force_authenticate(user=self.resident)
+        res = self.client.post('/api/v1/incidents/sos/', {
+            'category': 'PERSONAL_SAFETY',
+            'idempotency_key': 'm3-test-dup-key'
+        }, format='json')
+        incident_id = res.data['id']
+
+        success1, _ = escalate_incident(incident_id, force=True)
+        self.assertTrue(success1)
+        count1 = EscalationEvent.objects.filter(incident_id=incident_id, level=2).count()
+
+        # Second attempt for same target stage
+        success2, msg2 = escalate_incident(incident_id, target_stage=Incident.EscalationStage.SECONDARY_GUARDIAN, force=True)
+        self.assertFalse(success2)
+        self.assertIn("Already escalated", msg2)
+        count2 = EscalationEvent.objects.filter(incident_id=incident_id, level=2).count()
+        self.assertEqual(count1, count2)
+
+    def test_unauthorized_access_to_escalation_actions(self):
+        """Enforces role-based restrictions: resident cannot self-respond; unrelated users get 403."""
+        self.client.force_authenticate(user=self.resident)
+        res = self.client.post('/api/v1/incidents/sos/', {
+            'category': 'GENERAL_EMERGENCY',
+            'idempotency_key': 'm3-test-auth-key'
+        }, format='json')
+        incident_id = res.data['id']
+
+        # 1. Resident cannot self-respond as guardian
+        self.client.force_authenticate(user=self.resident)
+        resp1 = self.client.post(f'/api/v1/incidents/{incident_id}/escalation/respond/')
+        self.assertEqual(resp1.status_code, status.HTTP_403_FORBIDDEN)
+
+        # 2. Unrelated resident cannot view escalation details
+        self.client.force_authenticate(user=self.other_resident)
+        resp2 = self.client.get(f'/api/v1/incidents/{incident_id}/escalation/')
+        self.assertIn(resp2.status_code, [status.HTTP_403_FORBIDDEN, status.HTTP_404_NOT_FOUND])
+
+        # 3. Unrelated resident cannot configure window
+        resp3 = self.client.post(f'/api/v1/incidents/{incident_id}/configure-window/', {'t1_timeout': 60})
+        self.assertIn(resp3.status_code, [status.HTTP_403_FORBIDDEN, status.HTTP_404_NOT_FOUND])
+
+    def test_configurable_response_time_window_api(self):
+        """Resident or admin can configure custom response time windows."""
+        self.client.force_authenticate(user=self.resident)
+        res = self.client.post('/api/v1/incidents/sos/', {
+            'category': 'FIRE_HAZARD',
+            'idempotency_key': 'm3-test-window-key'
+        }, format='json')
+        incident_id = res.data['id']
+
+        # Reconfigure window to 90s for T1 and 150s for T2
+        cfg_res = self.client.post(f'/api/v1/incidents/{incident_id}/configure-window/', {
+            't1_timeout': 90,
+            't2_timeout': 150
+        }, format='json')
+        self.assertEqual(cfg_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(cfg_res.data['custom_t1_timeout'], 90)
+        self.assertEqual(cfg_res.data['custom_t2_timeout'], 150)
+
+        incident = Incident.objects.get(id=incident_id)
+        self.assertEqual(incident.custom_t1_timeout, 90)
+        self.assertEqual(incident.custom_t2_timeout, 150)
+
+    def test_escalation_history_timeline_endpoint(self):
+        """GET /api/v1/incidents/{id}/escalation/history/ returns chronological audit log."""
+        self.client.force_authenticate(user=self.resident)
+        res = self.client.post('/api/v1/incidents/sos/', {
+            'category': 'MEDICAL',
+            'idempotency_key': 'm3-test-history-key'
+        }, format='json')
+        incident_id = res.data['id']
+
+        hist_res = self.client.get(f'/api/v1/incidents/{incident_id}/escalation/history/')
+        self.assertEqual(hist_res.status_code, status.HTTP_200_OK)
+        self.assertGreaterEqual(hist_res.data['count'], 1)
+        first_event = hist_res.data['events'][0]
+        self.assertIn('event_type_display', first_event)
+        self.assertIn('created_at', first_event)
+
+    def test_escalation_config_endpoint(self):
+        """GET/POST /api/v1/incidents/escalation-config/ provides global timeouts."""
+        self.client.force_authenticate(user=self.resident)
+        res = self.client.get('/api/v1/incidents/escalation-config/')
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertIn('default_primary_guardian_timeout_seconds', res.data)
+        self.assertIn('default_secondary_guardian_timeout_seconds', res.data)
+
+        # Resident cannot update global config
+        post_res = self.client.post('/api/v1/incidents/escalation-config/', {'t1_timeout': 60})
+        self.assertEqual(post_res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_resolution_before_tier_2_stops_escalation(self):
+        """
+        Resolving an incident in Tier 1 (Primary Guardian) immediately terminates
+        the escalation workflow: marks escalation_status='COMPLETED', clears response_deadline,
+        and prevents any Tier 2 escalation or notification dispatch.
+        """
+        from incidents.models import Incident, EscalationEvent, NotificationRecord, NotificationDeliveryJob
+        from incidents.services import escalate_incident, check_and_escalate_open_incidents
+
+        self.client.force_authenticate(user=self.resident)
+        sos_res = self.client.post('/api/v1/incidents/sos/', {
+            'category': 'GENERAL_EMERGENCY',
+            'idempotency_key': 'm3-res-tier1-test-1'
+        }, format='json')
+        self.assertEqual(sos_res.status_code, status.HTTP_201_CREATED)
+        incident_id = sos_res.data['id']
+
+        incident = Incident.objects.get(id=incident_id)
+        self.assertEqual(incident.escalation_stage, Incident.EscalationStage.PRIMARY_GUARDIAN)
+        self.assertEqual(incident.escalation_level, 1)
+        self.assertEqual(incident.escalation_status, 'PENDING')
+        self.assertIsNotNone(incident.response_deadline)
+
+        # Count notification jobs created for Tier 1
+        t1_jobs_count = NotificationDeliveryJob.objects.filter(incident=incident).count()
+
+        # Security staff or responder resolves incident before Tier 2 timeout
+        self.client.force_authenticate(user=self.security_user)
+        resolve_res = self.client.post(
+            f'/api/v1/incidents/{incident_id}/resolve/',
+            {'notes': 'Resident confirmed safe on site by security patrol.'},
+            format='json'
+        )
+        self.assertEqual(resolve_res.status_code, status.HTTP_200_OK)
+
+        # Verify incident and escalation terminal state
+        incident.refresh_from_db()
+        self.assertEqual(incident.status, Incident.Status.RESOLVED)
+        self.assertEqual(incident.escalation_status, 'COMPLETED')
+        self.assertIsNone(incident.response_deadline)
+        self.assertIsNotNone(incident.resolved_at)
+
+        # Verify audit trail event recorded
+        stop_event = EscalationEvent.objects.filter(
+            incident=incident,
+            event_type=EscalationEvent.EventType.WORKFLOW_STOPPED_RESOLVED
+        ).first()
+        self.assertIsNotNone(stop_event)
+        self.assertEqual(stop_event.level, 1)
+        self.assertIn("resolved", stop_event.notes.lower())
+
+        # Concurrent or future escalation attempt must abort cleanly without action
+        escalated, msg = escalate_incident(incident_id, force=True)
+        self.assertFalse(escalated)
+        self.assertIn("already handled", msg.lower())
+
+        # Sweeper must also skip this resolved incident
+        swept = check_and_escalate_open_incidents()
+        self.assertEqual(swept, 0)
+
+        # Verify incident stayed at Tier 1 (did not advance to Tier 2)
+        incident.refresh_from_db()
+        self.assertEqual(incident.escalation_stage, Incident.EscalationStage.PRIMARY_GUARDIAN)
+        self.assertEqual(incident.escalation_level, 1)
+
+        # Verify no new notifications or delivery jobs were dispatched after resolution
+        total_jobs_after = NotificationDeliveryJob.objects.filter(incident=incident).count()
+        self.assertEqual(total_jobs_after, t1_jobs_count)
+
+    def test_resolution_before_tier_3_stops_escalation(self):
+        """
+        Resolving an incident in Tier 2 (Secondary Guardian) immediately terminates
+        the escalation workflow: marks escalation_status='COMPLETED', clears response_deadline,
+        and prevents any Tier 3 community/security broadcast or notification dispatch.
+        """
+        from incidents.models import Incident, EscalationEvent, NotificationDeliveryJob
+        from incidents.services import escalate_incident, check_and_escalate_open_incidents
+
+        self.client.force_authenticate(user=self.resident)
+        sos_res = self.client.post('/api/v1/incidents/sos/', {
+            'category': 'MEDICAL',
+            'idempotency_key': 'm3-res-tier2-test-1'
+        }, format='json')
+        incident_id = sos_res.data['id']
+
+        # Escalate to Tier 2 (Secondary Guardian)
+        escalated, msg = escalate_incident(incident_id, force=True)
+        self.assertTrue(escalated)
+
+        incident = Incident.objects.get(id=incident_id)
+        self.assertEqual(incident.escalation_stage, Incident.EscalationStage.SECONDARY_GUARDIAN)
+        self.assertEqual(incident.escalation_level, 2)
+        self.assertEqual(incident.status, Incident.Status.ESCALATED)
+        self.assertEqual(incident.escalation_status, 'ESCALATED')
+
+        jobs_before_resolve = NotificationDeliveryJob.objects.filter(incident=incident).count()
+
+        # Volunteer or responder accepts and resolves
+        self.client.force_authenticate(user=self.security_user)
+        resolve_res = self.client.post(
+            f'/api/v1/incidents/{incident_id}/resolve/',
+            {'notes': 'Paramedics arrived and resident is stable.'},
+            format='json'
+        )
+        self.assertEqual(resolve_res.status_code, status.HTTP_200_OK)
+
+        # Verify incident and escalation terminal state
+        incident.refresh_from_db()
+        self.assertEqual(incident.status, Incident.Status.RESOLVED)
+        self.assertEqual(incident.escalation_status, 'COMPLETED')
+        self.assertIsNone(incident.response_deadline)
+
+        # Verify audit trail event recorded
+        stop_event = EscalationEvent.objects.filter(
+            incident=incident,
+            event_type=EscalationEvent.EventType.WORKFLOW_STOPPED_RESOLVED
+        ).first()
+        self.assertIsNotNone(stop_event)
+        self.assertEqual(stop_event.level, 2)
+
+        # Attempting to escalate to Tier 3 must abort immediately
+        escalated_t3, msg_t3 = escalate_incident(incident_id, force=True)
+        self.assertFalse(escalated_t3)
+        self.assertIn("already handled", msg_t3.lower())
+
+        swept = check_and_escalate_open_incidents()
+        self.assertEqual(swept, 0)
+
+        # Ensure incident stage remained at Tier 2 and was not escalated to COMMUNITY_BROADCAST
+        incident.refresh_from_db()
+        self.assertEqual(incident.escalation_stage, Incident.EscalationStage.SECONDARY_GUARDIAN)
+
+        # Verify no Tier 3 notifications or delivery jobs were dispatched
+        jobs_after_resolve = NotificationDeliveryJob.objects.filter(incident=incident).count()
+        self.assertEqual(jobs_after_resolve, jobs_before_resolve)
+
+    def test_prevention_of_notifications_and_audit_preservation_after_resolution(self):
+        """
+        Ensures audit history is completely preserved and no notifications
+        are sent after incident resolution across multiple background sweeps.
+        """
+        from incidents.models import Incident, EscalationEvent, NotificationDeliveryJob
+        from incidents.services import escalate_incident, check_and_escalate_open_incidents
+
+        self.client.force_authenticate(user=self.resident)
+        sos_res = self.client.post('/api/v1/incidents/sos/', {
+            'category': 'FIRE_HAZARD',
+            'idempotency_key': 'm3-audit-preserv-test-1'
+        }, format='json')
+        incident_id = sos_res.data['id']
+
+        # Resolve incident
+        self.client.force_authenticate(user=self.security_user)
+        self.client.post(f'/api/v1/incidents/{incident_id}/resolve/', {'notes': 'Fire extinguished'})
+
+        incident = Incident.objects.get(id=incident_id)
+        self.assertEqual(incident.status, Incident.Status.RESOLVED)
+        self.assertEqual(incident.escalation_status, 'COMPLETED')
+
+        # Check audit trail has STAGE_TRIGGERED and WORKFLOW_STOPPED_RESOLVED
+        event_types = list(EscalationEvent.objects.filter(incident=incident).values_list('event_type', flat=True))
+        self.assertIn(EscalationEvent.EventType.WORKFLOW_STOPPED_RESOLVED, event_types)
+        initial_event_count = len(event_types)
+
+        # Run repeated background sweeps
+        for _ in range(3):
+            swept = check_and_escalate_open_incidents()
+            self.assertEqual(swept, 0)
+
+        # Verify event count has not changed
+        self.assertEqual(EscalationEvent.objects.filter(incident=incident).count(), initial_event_count)
+
+
+class CommunityAssistanceManagementTests(APITestCase):
+    """
+    Milestone 3 Module 2 tests:
+    - Volunteer Availability Status (AVAILABLE, BUSY, UNAVAILABLE, self-update only)
+    - Incident Acceptance Workflow (available incidents, concurrency protection, status validation)
+    - Responder Assignment (IncidentAssignment creation, timestamps, rejection/release)
+    - Assistance Tracking (ACCEPTED -> ON_THE_WAY -> ARRIVED -> ASSISTANCE_IN_PROGRESS -> COMPLETED)
+    """
+
+    def setUp(self):
+        from societies.models import Society, Tower, Flat
+        from accounts.models import ResidentProfile, VolunteerProfile
+
+        self.society = Society.objects.create(
+            name="Palm Meadows Estates M3",
+            registration_code="SOC-PALM-M3-COMM",
+            emergency_desk_phone="+919876543399"
+        )
+        self.tower = Tower.objects.create(society=self.society, name="Tower M3")
+        self.flat = Flat.objects.create(
+            society=self.society,
+            tower=self.tower,
+            flat_number="101"
+        )
+
+        User = get_user_model()
+
+        # 1. Resident
+        self.resident = User.objects.create_user(
+            username="resident.m3.test",
+            password="Password123!",
+            email="resident.m3@test.com",
+            phone_number="+919876599001",
+            primary_role="RESIDENT",
+            first_name="Ravi",
+            last_name="Shankar"
+        )
+        self.resident_profile = ResidentProfile.objects.create(
+            user=self.resident,
+            society=self.society,
+            current_flat=self.flat
+        )
+
+        # 2. Volunteer 1
+        self.volunteer1 = User.objects.create_user(
+            username="volunteer.m3.test1",
+            password="Password123!",
+            email="volunteer1.m3@test.com",
+            phone_number="+919876599002",
+            primary_role="VOLUNTEER",
+            first_name="Dr. Arvind",
+            last_name="Swaminathan"
+        )
+        self.vol_profile1 = VolunteerProfile.objects.create(
+            user=self.volunteer1,
+            society=self.society,
+            availability_status="AVAILABLE",
+            is_available=True,
+            first_aid_certified=True
+        )
+
+        # 3. Volunteer 2
+        self.volunteer2 = User.objects.create_user(
+            username="volunteer.m3.test2",
+            password="Password123!",
+            email="volunteer2.m3@test.com",
+            phone_number="+919876599003",
+            primary_role="VOLUNTEER",
+            first_name="Priya",
+            last_name="Narang"
+        )
+        self.vol_profile2 = VolunteerProfile.objects.create(
+            user=self.volunteer2,
+            society=self.society,
+            availability_status="AVAILABLE",
+            is_available=True
+        )
+
+    def test_volunteer_availability_status_update(self):
+        """Volunteers can view and update their own availability between AVAILABLE, BUSY, UNAVAILABLE."""
+        self.client.force_authenticate(user=self.volunteer1)
+
+        # 1. GET current availability
+        res = self.client.get('/api/v1/auth/volunteer/availability/')
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data['availability_status'], 'AVAILABLE')
+        self.assertTrue(res.data['is_available'])
+
+        # 2. Update to BUSY
+        patch_busy = self.client.patch('/api/v1/auth/volunteer/availability/', {
+            'availability_status': 'BUSY'
+        }, format='json')
+        self.assertEqual(patch_busy.status_code, status.HTTP_200_OK)
+        self.assertEqual(patch_busy.data['availability_status'], 'BUSY')
+        self.assertFalse(patch_busy.data['is_available'])
+
+        # Check DB persistence
+        self.vol_profile1.refresh_from_db()
+        self.assertEqual(self.vol_profile1.availability_status, 'BUSY')
+        self.assertFalse(self.vol_profile1.is_available)
+
+        # 3. Update to UNAVAILABLE
+        patch_unavail = self.client.patch('/api/v1/auth/volunteer/availability/', {
+            'availability_status': 'UNAVAILABLE'
+        }, format='json')
+        self.assertEqual(patch_unavail.status_code, status.HTTP_200_OK)
+        self.assertEqual(patch_unavail.data['availability_status'], 'UNAVAILABLE')
+
+        # 4. Invalid status rejected
+        invalid_res = self.client.patch('/api/v1/auth/volunteer/availability/', {
+            'availability_status': 'INVALID_STATUS'
+        }, format='json')
+        self.assertEqual(invalid_res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_unauthorized_user_cannot_update_volunteer_availability(self):
+        """Residents cannot access or update volunteer availability (returns 403)."""
+        self.client.force_authenticate(user=self.resident)
+        get_res = self.client.get('/api/v1/auth/volunteer/availability/')
+        self.assertEqual(get_res.status_code, status.HTTP_403_FORBIDDEN)
+
+        patch_res = self.client.patch('/api/v1/auth/volunteer/availability/', {
+            'availability_status': 'BUSY'
+        }, format='json')
+        self.assertEqual(patch_res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_volunteer_list_and_filter_endpoint(self):
+        """GET /api/v1/auth/volunteers/ returns society volunteers and filters by status."""
+        self.client.force_authenticate(user=self.volunteer1)
+
+        # Set volunteer 2 to BUSY
+        self.vol_profile2.availability_status = 'BUSY'
+        self.vol_profile2.save()
+
+        # All volunteers
+        res = self.client.get('/api/v1/auth/volunteers/')
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertGreaterEqual(len(res.data), 2)
+
+        # Filter by AVAILABLE
+        avail_res = self.client.get('/api/v1/auth/volunteers/?status=AVAILABLE')
+        self.assertEqual(avail_res.status_code, status.HTTP_200_OK)
+        v_list = avail_res.data.get('results', avail_res.data) if isinstance(avail_res.data, dict) else avail_res.data
+        statuses = [v['availability_status'] for v in v_list]
+        self.assertTrue(all(s == 'AVAILABLE' for s in statuses))
+
+    def test_volunteer_incident_acceptance_and_assignment(self):
+        """Volunteer accepts open SOS incident, creating IncidentAssignment and initial activity."""
+        # Resident triggers SOS
+        self.client.force_authenticate(user=self.resident)
+        sos_res = self.client.post('/api/v1/incidents/sos/', {
+            'category': 'MEDICAL',
+            'message': 'Severe chest discomfort and dizziness',
+            'idempotency_key': 'm3-vol-accept-sos-1'
+        }, format='json')
+        incident_id = sos_res.data['id']
+
+        # Volunteer checks available incidents
+        self.client.force_authenticate(user=self.volunteer1)
+        avail_incidents = self.client.get('/api/v1/incidents/available/')
+        self.assertEqual(avail_incidents.status_code, status.HTTP_200_OK)
+        self.assertTrue(any(i['id'] == incident_id for i in avail_incidents.data))
+
+        # Volunteer accepts the incident
+        accept_res = self.client.post(f'/api/v1/incidents/{incident_id}/accept/')
+        self.assertEqual(accept_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(accept_res.data['status'], 'ACTIVE_RESPONSE')
+        self.assertEqual(accept_res.data['assigned_responder'], self.volunteer1.id)
+        self.assertEqual(accept_res.data['current_assistance_status'], 'ACCEPTED')
+
+        # Verify IncidentAssignment record
+        from incidents.models import IncidentAssignment, AssistanceActivity
+        assignment = IncidentAssignment.objects.filter(incident_id=incident_id, responder=self.volunteer1).first()
+        self.assertIsNotNone(assignment)
+        self.assertEqual(assignment.status, 'ACCEPTED')
+        self.assertIsNotNone(assignment.accepted_at)
+
+        # Verify initial AssistanceActivity record
+        activity = AssistanceActivity.objects.filter(incident_id=incident_id, responder=self.volunteer1).first()
+        self.assertIsNotNone(activity)
+        self.assertEqual(activity.status, 'ACCEPTED')
+
+    def test_concurrent_incident_acceptance_prevention(self):
+        """When Volunteer 1 accepts an incident, a second volunteer receives 409 Conflict."""
+        # Resident creates SOS
+        self.client.force_authenticate(user=self.resident)
+        sos_res = self.client.post('/api/v1/incidents/sos/', {
+            'category': 'FALL_ACCIDENT',
+            'idempotency_key': 'm3-concurrent-test-1'
+        }, format='json')
+        incident_id = sos_res.data['id']
+
+        # Volunteer 1 accepts
+        self.client.force_authenticate(user=self.volunteer1)
+        accept1 = self.client.post(f'/api/v1/incidents/{incident_id}/accept/')
+        self.assertEqual(accept1.status_code, status.HTTP_200_OK)
+
+        # Volunteer 2 attempts to accept
+        self.client.force_authenticate(user=self.volunteer2)
+        accept2 = self.client.post(f'/api/v1/incidents/{incident_id}/accept/')
+        self.assertEqual(accept2.status_code, status.HTTP_409_CONFLICT)
+        self.assertIn('already accepted', accept2.data['error'])
+
+    def test_cannot_accept_resolved_incident(self):
+        """Cannot accept an already resolved incident (returns 400 Bad Request)."""
+        self.client.force_authenticate(user=self.resident)
+        sos_res = self.client.post('/api/v1/incidents/sos/', {
+            'category': 'GENERAL_EMERGENCY',
+            'idempotency_key': 'm3-resolved-test-1'
+        }, format='json')
+        incident_id = sos_res.data['id']
+
+        # Volunteer 1 accepts and resolves
+        self.client.force_authenticate(user=self.volunteer1)
+        self.client.post(f'/api/v1/incidents/{incident_id}/accept/')
+        self.client.post(f'/api/v1/incidents/{incident_id}/resolve/', {'notes': 'Safely handled'})
+
+        # Volunteer 2 tries to accept resolved incident
+        self.client.force_authenticate(user=self.volunteer2)
+        res = self.client.post(f'/api/v1/incidents/{incident_id}/accept/')
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_resident_cannot_accept_incident(self):
+        """Residents cannot accept incidents (returns 403 Forbidden)."""
+        self.client.force_authenticate(user=self.resident)
+        sos_res = self.client.post('/api/v1/incidents/sos/', {
+            'category': 'GENERAL_EMERGENCY',
+            'idempotency_key': 'm3-res-deny-test-1'
+        }, format='json')
+        incident_id = sos_res.data['id']
+
+        deny_res = self.client.post(f'/api/v1/incidents/{incident_id}/accept/')
+        self.assertEqual(deny_res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_assistance_progress_tracking_lifecycle(self):
+        """
+        Assigned volunteer updates assistance progress through:
+        ACCEPTED -> ON_THE_WAY -> ARRIVED -> ASSISTANCE_IN_PROGRESS -> COMPLETED
+        """
+        # Create SOS
+        self.client.force_authenticate(user=self.resident)
+        sos_res = self.client.post('/api/v1/incidents/sos/', {
+            'category': 'MEDICAL',
+            'idempotency_key': 'm3-progress-test-1'
+        }, format='json')
+        incident_id = sos_res.data['id']
+
+        # Volunteer 1 accepts
+        self.client.force_authenticate(user=self.volunteer1)
+        self.client.post(f'/api/v1/incidents/{incident_id}/accept/')
+
+        # Step 1: ON_THE_WAY
+        p1 = self.client.post(f'/api/v1/incidents/{incident_id}/assistance-progress/', {
+            'status': 'ON_THE_WAY',
+            'notes': 'Leaving Tower 1 Flat 101 with first aid kit',
+            'latitude': 12.9715987,
+            'longitude': 77.5945627
+        }, format='json')
+        self.assertEqual(p1.status_code, status.HTTP_200_OK)
+        self.assertEqual(p1.data['activity']['status'], 'ON_THE_WAY')
+        self.assertEqual(p1.data['incident']['current_assistance_status'], 'ON_THE_WAY')
+
+        # Step 2: ARRIVED
+        p2 = self.client.post(f'/api/v1/incidents/{incident_id}/assistance-progress/', {
+            'status': 'ARRIVED',
+            'notes': 'Arrived outside resident unit door'
+        }, format='json')
+        self.assertEqual(p2.status_code, status.HTTP_200_OK)
+        self.assertEqual(p2.data['activity']['status'], 'ARRIVED')
+
+        # Step 3: ASSISTANCE_IN_PROGRESS
+        p3 = self.client.post(f'/api/v1/incidents/{incident_id}/assistance-progress/', {
+            'status': 'ASSISTANCE_IN_PROGRESS',
+            'notes': 'Checked blood pressure and administered oxygen support'
+        }, format='json')
+        self.assertEqual(p3.status_code, status.HTTP_200_OK)
+        self.assertEqual(p3.data['activity']['status'], 'ASSISTANCE_IN_PROGRESS')
+
+        # Step 4: COMPLETED
+        p4 = self.client.post(f'/api/v1/incidents/{incident_id}/assistance-progress/', {
+            'status': 'COMPLETED',
+            'notes': 'Resident stable and vitals normal. Handed over to attending family.'
+        }, format='json')
+        self.assertEqual(p4.status_code, status.HTTP_200_OK)
+        self.assertEqual(p4.data['incident']['status'], 'RESOLVED')
+        self.assertIsNotNone(p4.data['incident']['resolved_at'])
+
+        # Verify volunteer assisted count incremented
+        self.vol_profile1.refresh_from_db()
+        self.assertEqual(self.vol_profile1.total_incidents_assisted, 1)
+
+        # Step 5: Check Assistance Activities History
+        hist_res = self.client.get(f'/api/v1/incidents/{incident_id}/assistance-activities/')
+        self.assertEqual(hist_res.status_code, status.HTTP_200_OK)
+        # Should contain at least 5 records (initial ACCEPTED + ON_THE_WAY + ARRIVED + ASSISTANCE_IN_PROGRESS + COMPLETED)
+        self.assertGreaterEqual(hist_res.data['count'], 5)
+        statuses = [a['status'] for a in hist_res.data['activities']]
+        self.assertIn('ACCEPTED', statuses)
+        self.assertIn('ON_THE_WAY', statuses)
+        self.assertIn('ARRIVED', statuses)
+        self.assertIn('ASSISTANCE_IN_PROGRESS', statuses)
+        self.assertIn('COMPLETED', statuses)
+
+    def test_unauthorized_user_cannot_update_assistance_progress(self):
+        """Unassigned users (including other volunteers and residents) cannot update progress."""
+        # Create SOS
+        self.client.force_authenticate(user=self.resident)
+        sos_res = self.client.post('/api/v1/incidents/sos/', {
+            'category': 'MEDICAL',
+            'idempotency_key': 'm3-deny-progress-test-1'
+        }, format='json')
+        incident_id = sos_res.data['id']
+
+        # Volunteer 1 accepts
+        self.client.force_authenticate(user=self.volunteer1)
+        self.client.post(f'/api/v1/incidents/{incident_id}/accept/')
+
+        # Volunteer 2 attempts to update progress for Volunteer 1's incident
+        self.client.force_authenticate(user=self.volunteer2)
+        deny1 = self.client.post(f'/api/v1/incidents/{incident_id}/assistance-progress/', {
+            'status': 'ON_THE_WAY'
+        }, format='json')
+        self.assertEqual(deny1.status_code, status.HTTP_403_FORBIDDEN)
+
+        # Resident attempts to update assistance progress
+        self.client.force_authenticate(user=self.resident)
+        deny2 = self.client.post(f'/api/v1/incidents/{incident_id}/assistance-progress/', {
+            'status': 'ON_THE_WAY'
+        }, format='json')
+        self.assertEqual(deny2.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_responder_reject_and_release_assignment(self):
+        """Responder can release/reject an assignment, reopening the incident for other volunteers."""
+        # Resident creates SOS
+        self.client.force_authenticate(user=self.resident)
+        sos_res = self.client.post('/api/v1/incidents/sos/', {
+            'category': 'PERSONAL_SAFETY',
+            'idempotency_key': 'm3-reject-test-1'
+        }, format='json')
+        incident_id = sos_res.data['id']
+
+        # Volunteer 1 accepts
+        self.client.force_authenticate(user=self.volunteer1)
+        self.client.post(f'/api/v1/incidents/{incident_id}/accept/')
+
+        # Volunteer 1 encounters an emergency elsewhere and releases/rejects
+        reject_res = self.client.post(f'/api/v1/incidents/{incident_id}/reject/', {
+            'reason': 'Called away for urgent family matter'
+        }, format='json')
+        self.assertEqual(reject_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(reject_res.data['status'], 'OPEN')
+
+        # Volunteer 2 can now accept the reopened incident
+        self.client.force_authenticate(user=self.volunteer2)
+        accept2 = self.client.post(f'/api/v1/incidents/{incident_id}/accept/')
+        self.assertEqual(accept2.status_code, status.HTTP_200_OK)
+        self.assertEqual(accept2.data['assigned_responder'], self.volunteer2.id)
+
+        # Check assignment history
+        assignments_res = self.client.get(f'/api/v1/incidents/{incident_id}/assignments/')
+        self.assertEqual(assignments_res.status_code, status.HTTP_200_OK)
+        self.assertGreaterEqual(assignments_res.data['count'], 2)
+
+    def test_strictly_sequential_assistance_stages_and_no_skipping(self):
+        """
+        Assistance progress must strictly follow:
+        ACCEPTED -> ON_THE_WAY -> ARRIVED -> ASSISTANCE_IN_PROGRESS -> COMPLETED.
+        Skipping stages or premature resolution returns HTTP 400 Bad Request.
+        """
+        self.client.force_authenticate(user=self.resident)
+        sos_res = self.client.post('/api/v1/incidents/sos/', {
+            'category': 'MEDICAL',
+            'idempotency_key': 'm3-seq-test-1'
+        }, format='json')
+        incident_id = sos_res.data['id']
+
+        self.client.force_authenticate(user=self.volunteer1)
+        accept_res = self.client.post(f'/api/v1/incidents/{incident_id}/accept/')
+        self.assertEqual(accept_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(accept_res.data['current_assistance_status'], 'ACCEPTED')
+
+        # 1. Invalid attempt from ACCEPTED to ARRIVED (skipping ON_THE_WAY) -> 400
+        skip1 = self.client.post(f'/api/v1/incidents/{incident_id}/assistance-progress/', {
+            'status': 'ARRIVED'
+        }, format='json')
+        self.assertEqual(skip1.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("Invalid assistance status transition", skip1.data['error'])
+        self.assertIn("Next required stage is 'ON_THE_WAY'", skip1.data['error'])
+
+        # 2. Invalid attempt from ACCEPTED to COMPLETED (premature resolution) -> 400
+        skip2 = self.client.post(f'/api/v1/incidents/{incident_id}/assistance-progress/', {
+            'status': 'COMPLETED'
+        }, format='json')
+        self.assertEqual(skip2.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # 3. Valid transition to ON_THE_WAY -> 200 OK
+        step1 = self.client.post(f'/api/v1/incidents/{incident_id}/assistance-progress/', {
+            'status': 'ON_THE_WAY',
+            'notes': 'Departing immediately'
+        }, format='json')
+        self.assertEqual(step1.status_code, status.HTTP_200_OK)
+        self.assertEqual(step1.data['incident']['current_assistance_status'], 'ON_THE_WAY')
+
+        # 4. Invalid attempt from ON_THE_WAY to ASSISTANCE_IN_PROGRESS (skipping ARRIVED) -> 400
+        skip3 = self.client.post(f'/api/v1/incidents/{incident_id}/assistance-progress/', {
+            'status': 'ASSISTANCE_IN_PROGRESS'
+        }, format='json')
+        self.assertEqual(skip3.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("Next required stage is 'ARRIVED'", skip3.data['error'])
+
+        # 5. Invalid attempt from ON_THE_WAY to COMPLETED (premature resolution) -> 400
+        skip4 = self.client.post(f'/api/v1/incidents/{incident_id}/assistance-progress/', {
+            'status': 'COMPLETED'
+        }, format='json')
+        self.assertEqual(skip4.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # 6. Valid transition to ARRIVED -> 200 OK
+        step2 = self.client.post(f'/api/v1/incidents/{incident_id}/assistance-progress/', {
+            'status': 'ARRIVED',
+            'notes': 'Arrived at unit door'
+        }, format='json')
+        self.assertEqual(step2.status_code, status.HTTP_200_OK)
+
+        # 7. Invalid attempt from ARRIVED to COMPLETED (skipping ASSISTANCE_IN_PROGRESS) -> 400
+        skip5 = self.client.post(f'/api/v1/incidents/{incident_id}/assistance-progress/', {
+            'status': 'COMPLETED'
+        }, format='json')
+        self.assertEqual(skip5.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("Next required stage is 'ASSISTANCE_IN_PROGRESS'", skip5.data['error'])
+
+        # 8. Valid transition to ASSISTANCE_IN_PROGRESS -> 200 OK
+        step3 = self.client.post(f'/api/v1/incidents/{incident_id}/assistance-progress/', {
+            'status': 'ASSISTANCE_IN_PROGRESS',
+            'notes': 'Administering emergency oxygen'
+        }, format='json')
+        self.assertEqual(step3.status_code, status.HTTP_200_OK)
+
+        # 9. Re-submitting current stage with updated notes -> 200 OK
+        update_notes = self.client.post(f'/api/v1/incidents/{incident_id}/assistance-progress/', {
+            'status': 'ASSISTANCE_IN_PROGRESS',
+            'notes': 'Vitals stabilized. Resident responsive.'
+        }, format='json')
+        self.assertEqual(update_notes.status_code, status.HTTP_200_OK)
+
+        # 10. Valid transition from ASSISTANCE_IN_PROGRESS to COMPLETED -> 200 OK
+        step4 = self.client.post(f'/api/v1/incidents/{incident_id}/assistance-progress/', {
+            'status': 'COMPLETED',
+            'notes': 'Paramedics took over; resident is safe.'
+        }, format='json')
+        self.assertEqual(step4.status_code, status.HTTP_200_OK)
+        self.assertEqual(step4.data['incident']['status'], 'RESOLVED')
+        self.assertEqual(step4.data['incident']['current_assistance_status'], 'COMPLETED')
+
+    def test_unassigned_sos_incident_visible_to_society_volunteer(self):
+        """Newly created unassigned SOS incidents are visible to eligible volunteers in the same society."""
+        # Resident triggers an SOS incident
+        self.client.force_authenticate(user=self.resident)
+        sos_res = self.client.post('/api/v1/sos/trigger/', {
+            'category': 'GENERAL_EMERGENCY',
+            'message': 'Need immediate volunteer check-in',
+        }, format='json')
+        self.assertEqual(sos_res.status_code, status.HTTP_201_CREATED)
+        incident_id = sos_res.data['id']
+
+        # Eligible AVAILABLE volunteer in the same society can see it in both /incidents/ and /incidents/available/
+        self.client.force_authenticate(user=self.volunteer1)
+        list_res = self.client.get('/api/v1/incidents/')
+        self.assertEqual(list_res.status_code, status.HTTP_200_OK)
+        list_items = list_res.data.get('results', list_res.data) if isinstance(list_res.data, dict) else list_res.data
+        self.assertTrue(any(item['id'] == incident_id and item['status'] == 'OPEN' for item in list_items))
+
+        avail_res = self.client.get('/api/v1/incidents/available/')
+        self.assertEqual(avail_res.status_code, status.HTTP_200_OK)
+        self.assertTrue(any(item['id'] == incident_id for item in avail_res.data))
+
+        # Accepting the incident removes it from /available/ while keeping it in /incidents/
+        accept_res = self.client.post(f'/api/v1/incidents/{incident_id}/accept/', {}, format='json')
+        self.assertEqual(accept_res.status_code, status.HTTP_200_OK)
+
+        avail_after = self.client.get('/api/v1/incidents/available/')
+        self.assertEqual(avail_after.status_code, status.HTTP_200_OK)
+        self.assertFalse(any(item['id'] == incident_id for item in avail_after.data))
+
+
+class EmergencyChatAndDiscussionsTests(APITestCase):
+    """
+    Milestone 3 - Member 2 (Anand):
+    Step 3: Emergency Chat Module
+    - Emergency chat functionality.
+    - Incident discussion thread.
+    - Send and receive messages.
+    Step 4: Contact Directory & Response Updates
+    - Emergency contact directory.
+    - Response updates.
+    - Display communication history.
+    """
+
+    def setUp(self):
+        from societies.models import Society, Tower, Flat
+        from accounts.models import ResidentProfile, StaffProfile, VolunteerProfile, EmergencyContact
+        from incidents.models import Incident, SOSAlert, IncidentDiscussion, SystemEvent
+
+        self.society = Society.objects.create(
+            name="Greenwood Heights M3",
+            registration_code="SOC-GW-M3",
+            emergency_desk_phone="+919876543111"
+        )
+        self.tower = Tower.objects.create(society=self.society, name="Tower A")
+        self.flat = Flat.objects.create(society=self.society, tower=self.tower, flat_number="301")
+
+        User = get_user_model()
+
+        # Resident (Anita)
+        self.resident = User.objects.create_user(
+            username="anita.resident",
+            password="Password123!",
+            email="anita.res@example.com",
+            phone_number="+919876540001",
+            first_name="Anita",
+            last_name="Desai",
+            primary_role="RESIDENT"
+        )
+        self.resident_profile = ResidentProfile.objects.create(
+            user=self.resident,
+            society=self.society,
+            current_flat=self.flat
+        )
+
+        # Responder (Security Guard Ramesh)
+        self.security_guard = User.objects.create_user(
+            username="ramesh.guard",
+            password="Password123!",
+            email="ramesh.guard@example.com",
+            phone_number="+919876540002",
+            first_name="Ramesh",
+            last_name="Singh",
+            primary_role="SECURITY_STAFF"
+        )
+        self.staff_profile = StaffProfile.objects.create(
+            user=self.security_guard,
+            society=self.society,
+            staff_role="SECURITY_GUARD",
+            employee_id="SEC-009",
+            is_on_duty=True
+        )
+
+        # Emergency Contact (Tier 1 Primary Guardian)
+        self.primary_contact = EmergencyContact.objects.create(
+            resident=self.resident,
+            name="Vikram Desai",
+            relationship="Spouse",
+            phone_number="+919876540003",
+            priority_tier="PRIMARY",
+            is_verified=True
+        )
+
+        # Trigger SOS to create incident
+        self.client.force_authenticate(user=self.resident)
+        sos_res = self.client.post('/api/v1/sos/trigger/', {
+            'category': 'MEDICAL',
+            'message': 'Severe chest pain, need assistance',
+            'latitude': '12.9716000',
+            'longitude': '77.5946000'
+        }, format='json')
+        self.assertEqual(sos_res.status_code, status.HTTP_201_CREATED)
+        self.incident_id = sos_res.data['id']
+
+    def test_post_and_get_incident_discussions(self):
+        """Resident and responders can send and retrieve messages in the incident discussion thread."""
+        # 1. Resident sends a message
+        self.client.force_authenticate(user=self.resident)
+        post_res1 = self.client.post(f'/api/v1/incidents/{self.incident_id}/discussions/', {
+            'message': 'The front door is unlocked. Please come up.'
+        }, format='json')
+        self.assertEqual(post_res1.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(post_res1.data['author_name'], "Anita Desai")
+        self.assertEqual(post_res1.data['author_role'], "RESIDENT")
+        self.assertIn("The front door is unlocked", post_res1.data['message'])
+
+        # 2. Security responder accepts and responds in chat
+        self.client.force_authenticate(user=self.security_guard)
+        accept_res = self.client.post(f'/api/v1/incidents/{self.incident_id}/accept/')
+        self.assertEqual(accept_res.status_code, status.HTTP_200_OK)
+
+        post_res2 = self.client.post(f'/api/v1/incidents/{self.incident_id}/discussions/', {
+            'message': 'On my way with first aid kit and defibrillator. ETA 2 minutes.'
+        }, format='json')
+        self.assertEqual(post_res2.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(post_res2.data['author_name'], "Ramesh Singh")
+        self.assertEqual(post_res2.data['author_role'], "SECURITY_STAFF")
+
+        # 3. Fetch discussion thread via GET endpoint
+        get_res = self.client.get(f'/api/v1/incidents/{self.incident_id}/discussions/')
+        self.assertEqual(get_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(get_res.data['incident_id'], self.incident_id)
+        discussions = get_res.data['discussions']
+        self.assertGreaterEqual(len(discussions), 3)  # resident msg + acceptance system msg + guard msg
+
+        messages = [d['message'] for d in discussions]
+        self.assertTrue(any("front door is unlocked" in m for m in messages))
+        self.assertTrue(any("ETA 2 minutes" in m for m in messages))
+
+    def test_chat_message_emits_realtime_system_event(self):
+        """Posting a message emits a real-time SystemEvent for connected SSE and poll clients."""
+        from incidents.models import SystemEvent
+        initial_events_count = SystemEvent.objects.filter(incident_id=self.incident_id).count()
+
+        self.client.force_authenticate(user=self.resident)
+        res = self.client.post(f'/api/v1/incidents/{self.incident_id}/discussions/', {
+            'message': 'Testing real-time event broadcast'
+        }, format='json')
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+
+        latest_event = SystemEvent.objects.filter(incident_id=self.incident_id).order_by('-id').first()
+        self.assertIsNotNone(latest_event)
+        self.assertEqual(latest_event.event_type, SystemEvent.EventType.INCIDENT_UPDATED)
+        self.assertEqual(latest_event.payload.get('event'), 'CHAT_MESSAGE_POSTED')
+        self.assertEqual(latest_event.payload.get('message'), 'Testing real-time event broadcast')
+
+    def test_blank_discussion_message_rejected(self):
+        """Empty or whitespace-only messages are rejected with HTTP 400 Bad Request."""
+        self.client.force_authenticate(user=self.resident)
+        res = self.client.post(f'/api/v1/incidents/{self.incident_id}/discussions/', {
+            'message': '    '
+        }, format='json')
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("Message cannot be blank", res.data['error'])
+
+    def test_unauthenticated_user_cannot_access_discussions(self):
+        """Unauthenticated requests to read or post discussions return 401 Unauthorized."""
+        self.client.logout()
+        res_get = self.client.get(f'/api/v1/incidents/{self.incident_id}/discussions/')
+        self.assertEqual(res_get.status_code, status.HTTP_401_UNAUTHORIZED)
+
+        res_post = self.client.post(f'/api/v1/incidents/{self.incident_id}/discussions/', {
+            'message': 'Unauthenticated message'
+        }, format='json')
+        self.assertEqual(res_post.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_contacts_communication_history_endpoint(self):
+        """Resident can view communication history of verification and emergency dispatches for contacts."""
+        self.client.force_authenticate(user=self.resident)
+        history_res = self.client.get('/api/v1/auth/contacts/communication-history/')
+        self.assertEqual(history_res.status_code, status.HTTP_200_OK)
+        self.assertIn('history', history_res.data)
+        self.assertIn('count', history_res.data)
+        self.assertGreaterEqual(history_res.data['count'], 1)
 

@@ -16,8 +16,11 @@ import { CommunityRequestView } from './components/CommunityRequestView';
 import { NotificationsView } from './components/NotificationsView';
 import { ProfileView } from './components/ProfileView';
 import { AdminView } from './components/AdminView';
+import { EmergencyChatModule } from './components/EmergencyChatModule';
 import { AuthModal } from './components/AuthModal';
 import { OnboardingChecklist } from './components/OnboardingChecklist';
+import { OfflineBanner } from './components/OfflineBanner';
+import { PwaReloadPrompt } from './components/PwaReloadPrompt';
 import {
   User,
   EmergencyContact,
@@ -64,6 +67,19 @@ export default function App() {
   const [isFirebaseConnected, setIsFirebaseConnected] = useState(true);
   const [liveFirebaseAlerts, setLiveFirebaseAlerts] = useState<FirestoreEmergencyAlert[]>([]);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [throttleMessage, setThrottleMessage] = useState<string | null>(null);
+
+  // Listen to API Rate Limit / Throttle notifications
+  useEffect(() => {
+    const unsub = apiService.onThrottleStateChange((isThrottled, waitSec) => {
+      if (isThrottled) {
+        setThrottleMessage(`API Request Throttled: Retrying allowed in ${waitSec} seconds.`);
+      } else {
+        setThrottleMessage(null);
+      }
+    });
+    return unsub;
+  }, []);
 
   const prevActiveIncidentCountRef = useRef<number>(0);
 
@@ -114,6 +130,7 @@ export default function App() {
       setIncidents(loadedIncidents);
       setCommunityRequests(loadedCommunityRequests);
       setNotifications(loadedNotifications);
+      setSelectedIncident((prev) => (prev ? loadedIncidents.find((i) => i.id === prev.id) || prev : null));
 
       const activeCount = loadedIncidents.filter(
         (i) => i.status === 'OPEN' || i.status === 'ACTIVE_RESPONSE'
@@ -158,7 +175,13 @@ export default function App() {
 
     const startPollingFallback = () => {
       if (pollInterval) return;
+      let isPollingInProgress = false;
+
       pollInterval = setInterval(async () => {
+        if (!isSubscribed || isPollingInProgress) return;
+        if (apiService.isThrottled()) return;
+
+        isPollingInProgress = true;
         try {
           const { events } = await apiService.pollEvents();
           if (isSubscribed && events && events.length > 0) {
@@ -166,8 +189,10 @@ export default function App() {
           }
         } catch {
           // ignore transient polling errors
+        } finally {
+          isPollingInProgress = false;
         }
-      }, 3000);
+      }, 10000); // Respectful 10-second non-overlapping polling interval fallback
     };
 
     // Attempt SSE stream first
@@ -272,6 +297,29 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans selection:bg-red-600/20 selection:text-red-900">
+      {/* PWA Offline Connectivity Banner (Milestone 3 Requirement 9) */}
+      <OfflineBanner />
+
+      {/* Rate Limit / Throttling Notice Banner */}
+      {throttleMessage && (
+        <div className="bg-amber-600 text-white px-4 py-2 text-xs font-semibold flex items-center justify-between sticky top-0 z-50 shadow-md">
+          <div className="flex items-center space-x-2">
+            <span className="w-2 h-2 rounded-full bg-white animate-ping" />
+            <span>{throttleMessage}</span>
+          </div>
+          <button
+            onClick={() => {
+              apiService.resetThrottleBackoff();
+              setThrottleMessage(null);
+              refreshData();
+            }}
+            className="bg-amber-800 hover:bg-amber-900 text-white px-2.5 py-1 rounded text-[11px] font-bold"
+          >
+            Reset Rate Limit &amp; Retry
+          </button>
+        </div>
+      )}
+
       {/* 1. FLASHING HIGH-CONTRAST EMERGENCY ALARM BANNER (Across all views when active SOS is in progress) */}
       {primaryActiveIncident && (
         <div className="bg-red-600 text-white px-4 py-2.5 shadow-lg border-b-2 border-red-800 z-50 sticky top-0 animate-pulse">
@@ -385,7 +433,12 @@ export default function App() {
           onSelectTab={setCurrentTab}
           activeIncidentsCount={activeIncidents.length}
           unreadNotificationsCount={unreadNotificationsCount}
-          openCommunityRequestsCount={communityRequests.filter((r) => r.status === 'OPEN').length}
+          openCommunityRequestsCount={
+            communityRequests.filter((r) => r.status === 'OPEN').length +
+            (['VOLUNTEER', 'SECURITY_STAFF', 'SOCIETY_ADMIN', 'PLATFORM_ADMIN'].includes(currentUser?.primary_role || '')
+              ? incidents.filter((i) => (i.status === 'OPEN' || i.status === 'ESCALATED') && !i.assigned_responder).length
+              : 0)
+          }
           currentUser={currentUser}
           isOpen={isMobileMenuOpen}
           onClose={() => setIsMobileMenuOpen(false)}
@@ -458,6 +511,19 @@ export default function App() {
             />
           )}
 
+          {currentTab === 'emergency-chat' && (
+            <div className="space-y-4">
+              <EmergencyChatModule
+                incident={selectedIncident}
+                currentUser={currentUser}
+                allIncidents={incidents}
+                onSelectIncident={setSelectedIncident}
+                onRefreshData={refreshData}
+                isStandalone={true}
+              />
+            </div>
+          )}
+
           {currentTab === 'contacts' && (
             <ContactsView
               currentUser={
@@ -474,6 +540,7 @@ export default function App() {
               }
               contacts={contacts}
               onContactsUpdated={refreshData}
+              onNavigateGuardians={() => setCurrentTab('guardians')}
             />
           )}
 
@@ -501,7 +568,9 @@ export default function App() {
                 }
               }
               communityRequests={communityRequests}
+              incidents={incidents}
               onRequestCreated={refreshData}
+              onViewIncidents={() => setCurrentTab('incidents')}
             />
           )}
 
@@ -519,6 +588,9 @@ export default function App() {
                   is_phone_verified: false,
                 }
               }
+              incidents={incidents}
+              onIncidentAccepted={refreshData}
+              onRefreshData={refreshData}
             />
           )}
 
@@ -546,7 +618,7 @@ export default function App() {
                 <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-700 flex items-center justify-center mx-auto">
                   <ShieldAlert className="w-6 h-6" />
                 </div>
-                <h3 className="text-lg font-bold text-slate-900">Authentication Required</h3>
+                <h2 className="text-lg font-bold text-slate-900">Authentication Required</h2>
                 <p className="text-xs text-slate-600 leading-relaxed">
                   Please sign in to view and manage your profile details, residency unit, and medical vitals.
                 </p>
@@ -574,7 +646,7 @@ export default function App() {
                 <div className="w-12 h-12 rounded-2xl bg-red-100 text-red-600 flex items-center justify-center mx-auto">
                   <ShieldAlert className="w-6 h-6" />
                 </div>
-                <h3 className="text-lg font-bold text-slate-900">Access Denied: Society Admin Privileges Required</h3>
+                <h2 className="text-lg font-bold text-slate-900">Access Denied: Society Admin Privileges Required</h2>
                 <p className="text-xs text-slate-600 leading-relaxed">
                   The Society Administration Console is restricted to authorized society administrators and platform administrators.
                   Your current account ({currentUser ? `${currentUser.username} (${currentUser.primary_role})` : 'Unauthenticated'}) does not have permission to access this area.
@@ -631,16 +703,19 @@ export default function App() {
       />
 
       {/* 6. Production Clean Footer */}
-      <footer className="bg-white border-t border-slate-200 py-4 text-xs text-slate-500">
+      <footer className="bg-white border-t border-slate-200 py-4 text-xs text-slate-600">
         <div className="w-full px-4 sm:px-6 lg:px-8 xl:px-10 flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-left">
           <p className="font-semibold text-slate-700">
             ResQCommunity &bull; Community Emergency Response Platform
           </p>
-          <p className="text-[11px] text-slate-400">
+          <p className="text-[11px] text-slate-600">
             Protected Emergency Network &bull; Django REST Framework &bull; Database Backed &bull; Multi-Device Real-Time Sync
           </p>
         </div>
       </footer>
+
+      {/* PWA Update Notification with Refresh Action (Milestone 3 Requirement 11) */}
+      <PwaReloadPrompt />
     </div>
   );
 }

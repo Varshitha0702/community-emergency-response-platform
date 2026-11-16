@@ -467,6 +467,151 @@ class AuthenticationAPITests(APITestCase):
         contact.refresh_from_db()
         self.assertTrue(contact.is_verified)
 
+    # 20b. Guardian contact editing, tier protection, and invitation sync
+    def test_guardian_contact_edit_and_escalation_tier_protection(self):
+        from incidents.models import GuardianInvitation
+        contact = EmergencyContact.objects.create(
+            resident=self.resident_user,
+            name="Varun Sharma",
+            relationship="Primary Caregiver",
+            phone_number="+919876500111",
+            priority_tier="PRIMARY",
+            is_verified=True
+        )
+        invitation = GuardianInvitation.objects.create(
+            resident=self.resident_user,
+            guardian_name="Varun Sharma",
+            guardian_phone="+919876500111",
+            priority_tier="PRIMARY",
+            status="ACCEPTED"
+        )
+        refresh = RefreshToken.for_user(self.resident_user)
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {refresh.access_token}')
+
+        # 1. Edit details (name, relationship, email)
+        res_edit = self.client.patch(f"/api/v1/auth/contacts/{contact.id}/", {
+            "name": "Varun S.",
+            "relationship": "Spouse & Caregiver",
+            "email": "varun.s@example.com"
+        }, format='json')
+        self.assertEqual(res_edit.status_code, status.HTTP_200_OK)
+        contact.refresh_from_db()
+        self.assertEqual(contact.name, "Varun S.")
+        self.assertEqual(contact.relationship, "Spouse & Caregiver")
+        self.assertTrue(contact.is_verified)
+
+        # Syncs to GuardianInvitation
+        invitation.refresh_from_db()
+        self.assertEqual(invitation.guardian_name, "Varun S.")
+        self.assertEqual(invitation.guardian_email, "varun.s@example.com")
+
+        # 2. Attempt to change priority_tier is rejected (protects escalation tier assignments)
+        res_tier = self.client.patch(f"/api/v1/auth/contacts/{contact.id}/", {
+            "priority_tier": "EMERGENCY"
+        }, format='json')
+        self.assertEqual(res_tier.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("Escalation tier assignment cannot be modified directly", str(res_tier.data))
+
+        # 3. Attempt to delete primary guardian is rejected
+        res_del = self.client.delete(f"/api/v1/auth/contacts/{contact.id}/")
+        self.assertEqual(res_del.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # 4. Updating phone number resets verification in both API response and database
+        res_phone = self.client.patch(f"/api/v1/auth/contacts/{contact.id}/", {
+            "phone_number": "+919876500222"
+        }, format='json')
+        self.assertEqual(res_phone.status_code, status.HTTP_200_OK)
+        self.assertFalse(res_phone.data['is_verified'])
+        self.assertIsNone(res_phone.data['verified_at'])
+        contact.refresh_from_db()
+        self.assertEqual(contact.phone_number, "+919876500222")
+        self.assertFalse(contact.is_verified)
+        self.assertIsNone(contact.verified_at)
+        self.assertEqual(contact.verification_code, '')
+        self.assertEqual(contact.verification_attempts, 0)
+        invitation.refresh_from_db()
+        self.assertEqual(invitation.guardian_phone, "+919876500222")
+
+        # 5. A new OTP is required and successfully verifies the new phone number
+        res_new_code = self.client.post(f"/api/v1/auth/contacts/{contact.id}/request_code/")
+        self.assertEqual(res_new_code.status_code, status.HTTP_200_OK)
+        new_otp = res_new_code.data.get('dev_mode_code')
+        self.assertTrue(bool(new_otp))
+
+        res_new_verify = self.client.post(f"/api/v1/auth/contacts/{contact.id}/verify/", {"code": new_otp})
+        self.assertEqual(res_new_verify.status_code, status.HTTP_200_OK)
+        contact.refresh_from_db()
+        self.assertTrue(contact.is_verified)
+        self.assertIsNotNone(contact.verified_at)
+
+    # 20c. Comprehensive OTP verification lifecycle: generation, expiry, attempts, and resend
+    def test_otp_verification_comprehensive_workflow(self):
+        from django.utils import timezone
+        from datetime import timedelta
+
+        contact = EmergencyContact.objects.create(
+            resident=self.resident_user,
+            name="Backup Contact Priya",
+            relationship="Neighbor",
+            phone_number="+919876599888",
+            priority_tier="EMERGENCY"
+        )
+        refresh = RefreshToken.for_user(self.resident_user)
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {refresh.access_token}')
+
+        # 1. Attempting verification before code generation fails safely
+        res_uninit = self.client.post(f"/api/v1/auth/contacts/{contact.id}/verify/", {"code": "123456"})
+        self.assertEqual(res_uninit.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # 2. Request OTP code (Dev Mode returns code without dispatching external SMS)
+        res_code1 = self.client.post(f"/api/v1/auth/contacts/{contact.id}/request_code/")
+        self.assertEqual(res_code1.status_code, status.HTTP_200_OK)
+        code1 = res_code1.data.get('dev_mode_code')
+        self.assertEqual(len(code1), 6)
+        self.assertEqual(res_code1.data.get('expires_in_seconds'), 600)
+
+        # 3. Expiration: Fast-forward code_generated_at past 600s
+        contact.refresh_from_db()
+        contact.code_generated_at = timezone.now() - timedelta(seconds=601)
+        contact.save(update_fields=['code_generated_at'])
+
+        res_expired = self.client.post(f"/api/v1/auth/contacts/{contact.id}/verify/", {"code": code1})
+        self.assertEqual(res_expired.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("expired", res_expired.data.get('error', '').lower())
+
+        # 4. Resend OTP code generates fresh code and resets attempts & expiry
+        res_code2 = self.client.post(f"/api/v1/auth/contacts/{contact.id}/request_code/")
+        self.assertEqual(res_code2.status_code, status.HTTP_200_OK)
+        code2 = res_code2.data.get('dev_mode_code')
+        self.assertTrue(bool(code2))
+
+        # 5. Failed attempts limit: 3 wrong attempts triggers max attempts exceeded
+        for _ in range(3):
+            res_wrong = self.client.post(f"/api/v1/auth/contacts/{contact.id}/verify/", {"code": "999999"})
+            self.assertEqual(res_wrong.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # 4th attempt is blocked due to exceeded attempts
+        res_blocked = self.client.post(f"/api/v1/auth/contacts/{contact.id}/verify/", {"code": code2})
+        self.assertEqual(res_blocked.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("Maximum verification attempts exceeded", res_blocked.data.get('error', ''))
+
+        # 6. Resending OTP resets the attempts counter
+        res_code3 = self.client.post(f"/api/v1/auth/contacts/{contact.id}/request_code/")
+        self.assertEqual(res_code3.status_code, status.HTTP_200_OK)
+        code3 = res_code3.data.get('dev_mode_code')
+
+        # 7. Successful verification with fresh code
+        res_success = self.client.post(f"/api/v1/auth/contacts/{contact.id}/verify/", {"code": code3})
+        self.assertEqual(res_success.status_code, status.HTTP_200_OK)
+        contact.refresh_from_db()
+        self.assertTrue(contact.is_verified)
+        self.assertIsNotNone(contact.verified_at)
+        self.assertEqual(contact.verification_code, '')
+
+        # 8. Re-submitting code fails (already consumed)
+        res_reuse = self.client.post(f"/api/v1/auth/contacts/{contact.id}/verify/", {"code": code3})
+        self.assertEqual(res_reuse.status_code, status.HTTP_400_BAD_REQUEST)
+
     # 21. Registration response does not return JWT tokens (Decoupled auto-login)
     def test_registration_does_not_return_tokens(self):
         res = self.client.post("/api/v1/auth/register/", {
@@ -1642,3 +1787,42 @@ class EmergencyContactsRosterTests(APITestCase):
         # Guardians remain completely intact in DB
         self.assertEqual(EmergencyContact.objects.filter(resident=self.resident, priority_tier="PRIMARY").count(), 1)
         self.assertEqual(EmergencyContact.objects.filter(resident=self.resident, priority_tier="SECONDARY").count(), 1)
+
+    def test_guardian_phone_update_invalidates_verification(self):
+        """Updating a contact's phone number resets is_verified to False and clears verification metadata."""
+        self.client.force_authenticate(user=self.resident)
+        self.assertTrue(self.primary_guardian.is_verified)
+
+        patch_data = {"phone_number": "+919111222333"}
+        response = self.client.patch(f"/api/v1/auth/contacts/{self.primary_guardian.id}/", patch_data)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertFalse(response.data["is_verified"])
+
+        self.primary_guardian.refresh_from_db()
+        self.assertEqual(self.primary_guardian.phone_number, "+919111222333")
+        self.assertFalse(self.primary_guardian.is_verified)
+        self.assertIsNone(self.primary_guardian.verified_at)
+
+    def test_response_updates_broadcasting_and_retrieval(self):
+        """Resident can broadcast operational emergency notes and retrieve recent response updates."""
+        self.client.force_authenticate(user=self.resident)
+
+        # 1. Blank message validation
+        blank_res = self.client.post("/api/v1/auth/contacts/response-updates/", {"message": "   "})
+        self.assertEqual(blank_res.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # 2. Successful broadcast
+        broadcast_res = self.client.post("/api/v1/auth/contacts/response-updates/", {
+            "message": "[Access Note]: Main gate code is #402. Resident is conscious."
+        })
+        self.assertEqual(broadcast_res.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(broadcast_res.data["success"])
+        self.assertIn("update", broadcast_res.data)
+        self.assertEqual(broadcast_res.data["update"]["message"], "[Access Note]: Main gate code is #402. Resident is conscious.")
+        self.assertEqual(broadcast_res.data["update"]["author_role"], "RESIDENT")
+
+        # 3. Retrieve updates list
+        list_res = self.client.get("/api/v1/auth/contacts/response-updates/")
+        self.assertEqual(list_res.status_code, status.HTTP_200_OK)
+        updates = list_res.data.get("updates", [])
+        self.assertTrue(any("[Access Note]: Main gate code is #402." in u["message"] for u in updates))

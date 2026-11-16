@@ -1,12 +1,14 @@
 ﻿import React, { useState, useEffect, useCallback } from "react";
-import { HeartHandshake, Plus, Loader2, CheckCircle2, X, AlertCircle, Clock, UserCheck, FileCheck, HelpCircle, Activity, RefreshCw } from "lucide-react";
-import { User, CommunityAssistanceRequest, CommunityHelpCategory } from "../types/api";
+import { HeartHandshake, Plus, Loader2, CheckCircle2, X, AlertCircle, Clock, UserCheck, FileCheck, HelpCircle, Activity, RefreshCw, ShieldAlert, ArrowUpRight } from "lucide-react";
+import { User, CommunityAssistanceRequest, CommunityHelpCategory, Incident } from "../types/api";
 import { apiService } from "../services/api";
 
 interface CommunityRequestViewProps {
   currentUser: User;
   communityRequests: CommunityAssistanceRequest[];
+  incidents?: Incident[];
   onRequestCreated: () => void;
+  onViewIncidents?: () => void;
 }
 
 const CATEGORY_OPTIONS: { value: CommunityHelpCategory; label: string; description: string }[] = [
@@ -25,7 +27,7 @@ const STATUS_STYLES: Record<CommunityAssistanceRequest["status"], { text: string
   CANCELLED: { text: "text-slate-600",   bg: "bg-slate-50",   dot: "bg-slate-400",   border: "border-slate-200"   },
 };
 
-export const CommunityRequestView: React.FC<CommunityRequestViewProps> = ({ currentUser, communityRequests, onRequestCreated }) => {
+export const CommunityRequestView: React.FC<CommunityRequestViewProps> = ({ currentUser, communityRequests, incidents = [], onRequestCreated, onViewIncidents }) => {
   const [showForm, setShowForm] = useState(false);
   const [category, setCategory] = useState<CommunityHelpCategory>("WELLNESS_CHECK");
   const [description, setDescription] = useState("");
@@ -34,17 +36,28 @@ export const CommunityRequestView: React.FC<CommunityRequestViewProps> = ({ curr
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [filter, setFilter] = useState<"ALL" | "OPEN" | "COMPLETED">("ALL");
   const [actionLoading, setActionLoading] = useState<number | null>(null);
+  const [acceptingIncidentId, setAcceptingIncidentId] = useState<number | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [completeNotes, setCompleteNotes] = useState("");
   const [showCompleteModal, setShowCompleteModal] = useState<number | null>(null);
   const [localRequests, setLocalRequests] = useState<CommunityAssistanceRequest[]>(communityRequests);
+  const [localIncidents, setLocalIncidents] = useState<Incident[]>(incidents);
+
+  const isResponder = ["VOLUNTEER","SECURITY_STAFF","SOCIETY_ADMIN","PLATFORM_ADMIN"].includes(currentUser.primary_role);
+  const isResident = currentUser.primary_role === "RESIDENT";
 
   useEffect(() => { setLocalRequests(communityRequests); }, [communityRequests]);
+  useEffect(() => { setLocalIncidents(incidents); }, [incidents]);
 
   const refreshLocal = useCallback(async () => {
     const fresh = await apiService.getCommunityRequests();
     setLocalRequests(fresh);
-  }, []);
+    if (isResponder) {
+      const freshIncidents = await apiService.getIncidents();
+      setLocalIncidents(freshIncidents);
+    }
+    onRequestCreated();
+  }, [isResponder, onRequestCreated]);
 
   const filteredRequests = localRequests.filter((r) => {
     if (filter === "OPEN") return r.status === "OPEN" || r.status === "ACCEPTED";
@@ -52,8 +65,20 @@ export const CommunityRequestView: React.FC<CommunityRequestViewProps> = ({ curr
     return true;
   });
 
-  const isResponder = ["VOLUNTEER","SECURITY_STAFF","SOCIETY_ADMIN","PLATFORM_ADMIN"].includes(currentUser.primary_role);
-  const isResident = currentUser.primary_role === "RESIDENT";
+  const responderIncidents = isResponder ? localIncidents : [];
+  const filteredIncidents = responderIncidents.filter((inc) => {
+    if (filter === "OPEN") return inc.status === "OPEN" || inc.status === "ESCALATED" || inc.status === "ACTIVE_RESPONSE";
+    if (filter === "COMPLETED") return inc.status === "RESOLVED" || inc.status === "CANCELLED";
+    return true;
+  });
+
+  const allCount = localRequests.length + responderIncidents.length;
+  const activeCount =
+    localRequests.filter(r => r.status === "OPEN" || r.status === "ACCEPTED").length +
+    responderIncidents.filter(inc => inc.status === "OPEN" || inc.status === "ESCALATED" || inc.status === "ACTIVE_RESPONSE").length;
+  const resolvedCount =
+    localRequests.filter(r => r.status === "COMPLETED" || r.status === "CANCELLED").length +
+    responderIncidents.filter(inc => inc.status === "RESOLVED" || inc.status === "CANCELLED").length;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -83,6 +108,21 @@ export const CommunityRequestView: React.FC<CommunityRequestViewProps> = ({ curr
     setActionLoading(null);
     if (result.success) { setShowCompleteModal(null); setCompleteNotes(""); await refreshLocal(); }
     else { setActionError("Failed to mark request as complete."); }
+  };
+
+  const handleAcceptIncident = async (incidentId: number) => {
+    setAcceptingIncidentId(incidentId);
+    setActionError(null);
+    const result = await apiService.acceptIncident(incidentId);
+    setAcceptingIncidentId(null);
+    if (result.success) {
+      setSuccessMessage(`Accepted SOS Incident #${incidentId}. You are now the assigned responder.`);
+      await refreshLocal();
+      setTimeout(() => setSuccessMessage(null), 5000);
+    } else {
+      setActionError(result.error || "Failed to accept SOS incident.");
+      await refreshLocal();
+    }
   };
 
   return (
@@ -166,7 +206,7 @@ export const CommunityRequestView: React.FC<CommunityRequestViewProps> = ({ curr
         {(["ALL","OPEN","COMPLETED"] as const).map(f => (
           <button key={f} onClick={() => setFilter(f)}
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${filter === f ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}>
-            {f === "ALL" ? `All (${localRequests.length})` : f === "OPEN" ? `Active (${localRequests.filter(r => r.status === "OPEN" || r.status === "ACCEPTED").length})` : `Resolved (${localRequests.filter(r => r.status === "COMPLETED" || r.status === "CANCELLED").length})`}
+            {f === "ALL" ? `All (${allCount})` : f === "OPEN" ? `Active (${activeCount})` : `Resolved (${resolvedCount})`}
           </button>
         ))}
       </div>
@@ -179,7 +219,7 @@ export const CommunityRequestView: React.FC<CommunityRequestViewProps> = ({ curr
       )}
 
       <div className="space-y-3">
-        {filteredRequests.length === 0 ? (
+        {filteredRequests.length === 0 && filteredIncidents.length === 0 ? (
           <div className="bg-white rounded-2xl p-12 text-center border border-slate-200 shadow-sm">
             <HeartHandshake className="w-10 h-10 text-slate-300 mx-auto mb-3" />
             <h3 className="font-bold text-slate-700 text-sm">No Requests Found</h3>
@@ -187,7 +227,101 @@ export const CommunityRequestView: React.FC<CommunityRequestViewProps> = ({ curr
               {isResident ? "Use Request Help above to submit an assistance request." : "No open community requests at this time."}
             </p>
           </div>
-        ) : filteredRequests.map(req => {
+        ) : (
+          <>
+            {filteredIncidents.map((inc) => {
+              const isUnassignedOpen = (inc.status === "OPEN" || inc.status === "ESCALATED") && !inc.assigned_responder;
+              const isResolved = inc.status === "RESOLVED" || inc.status === "CANCELLED";
+              return (
+                <div
+                  key={`sos-${inc.id}`}
+                  className={`bg-white rounded-2xl p-5 border shadow-sm ${
+                    isUnassignedOpen
+                      ? "border-red-200 bg-red-50/20"
+                      : isResolved
+                      ? "border-emerald-200"
+                      : "border-blue-200"
+                  }`}
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                    <div className="flex items-start gap-3 flex-1 min-w-0">
+                      <div className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${
+                        isUnassignedOpen
+                          ? "bg-red-50 border-red-200"
+                          : isResolved
+                          ? "bg-emerald-50 border-emerald-200"
+                          : "bg-blue-50 border-blue-200"
+                      }`}>
+                        <ShieldAlert className={`w-5 h-5 ${
+                          isUnassignedOpen ? "text-red-600" : isResolved ? "text-emerald-600" : "text-blue-600"
+                        }`} />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2 mb-1">
+                          <span className="font-bold text-slate-900 text-sm">
+                            SOS #{inc.id} &bull; {inc.category_display}
+                          </span>
+                          <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                            isUnassignedOpen
+                              ? "text-red-800 bg-red-50 border-red-200"
+                              : isResolved
+                              ? "text-emerald-800 bg-emerald-50 border-emerald-200"
+                              : "text-blue-800 bg-blue-50 border-blue-200"
+                          }`}>
+                            {inc.status_display}
+                          </span>
+                          {inc.current_assistance_status && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
+                              {inc.current_assistance_status.replace(/_/g, " ")}
+                            </span>
+                          )}
+                        </div>
+                        {inc.message && <p className="text-xs text-slate-700 mb-2 leading-relaxed">{inc.message}</p>}
+                        <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
+                          <span className="font-semibold text-slate-700">{inc.resident_name}</span>
+                          {inc.flat_display && <span>Flat: <strong className="text-slate-700">{inc.flat_display}</strong></span>}
+                          <span className="flex items-center gap-1"><Clock className="w-3 h-3" />{new Date(inc.created_at).toLocaleString()}</span>
+                          {inc.responder_name && (
+                            <span className="flex items-center gap-1 text-blue-700 font-semibold">
+                              <UserCheck className="w-3 h-3" />Assigned: {inc.responder_name}
+                            </span>
+                          )}
+                          {inc.resolved_at && (
+                            <span className="flex items-center gap-1 text-emerald-700 font-semibold">
+                              <CheckCircle2 className="w-3 h-3" />Resolved: {new Date(inc.resolved_at).toLocaleString()}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-2 items-center shrink-0 self-start">
+                      {isUnassignedOpen && (
+                        <button
+                          type="button"
+                          onClick={() => handleAcceptIncident(inc.id)}
+                          disabled={acceptingIncidentId === inc.id}
+                          className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shadow-sm"
+                        >
+                          {acceptingIncidentId === inc.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <UserCheck className="w-3 h-3" />}
+                          Accept & Respond
+                        </button>
+                      )}
+                      {onViewIncidents && (
+                        <button
+                          type="button"
+                          onClick={onViewIncidents}
+                          className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl flex items-center gap-1"
+                        >
+                          <span>Incident Details</span>
+                          <ArrowUpRight className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+            {filteredRequests.map(req => {
           const styles = STATUS_STYLES[req.status] || STATUS_STYLES["OPEN"];
           return (
             <div key={req.id} className={`bg-white rounded-2xl p-5 border shadow-sm ${styles.border}`}>
@@ -238,6 +372,8 @@ export const CommunityRequestView: React.FC<CommunityRequestViewProps> = ({ curr
             </div>
           );
         })}
+          </>
+        )}
       </div>
 
       {showCompleteModal !== null && (

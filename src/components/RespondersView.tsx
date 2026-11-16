@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   HeartHandshake,
   Shield,
@@ -9,16 +9,119 @@ import {
   UserCheck,
   Activity,
   Heart,
+  Clock,
+  MapPin,
+  AlertTriangle,
+  AlertCircle,
+  RefreshCw,
+  Navigation,
+  CheckSquare,
 } from 'lucide-react';
-import { User } from '../types/api';
+import { User, Incident, VolunteerAvailability, AssistanceStatus } from '../types/api';
+import { apiService } from '../services/api';
 
 interface RespondersViewProps {
   currentUser: User;
+  onIncidentAccepted?: () => void;
+  incidents?: Incident[];
+  onRefreshData?: () => void;
 }
 
-export const RespondersView: React.FC<RespondersViewProps> = ({ currentUser }) => {
-  const [isVolunteerAvailable, setIsVolunteerAvailable] = useState(true);
+export const RespondersView: React.FC<RespondersViewProps> = ({ currentUser, onIncidentAccepted, incidents, onRefreshData }) => {
+  const [volunteerAvailability, setVolunteerAvailability] = useState<VolunteerAvailability | null>(null);
   const [isOnDuty, setIsOnDuty] = useState(true);
+  const [availableIncidents, setAvailableIncidents] = useState<Incident[]>([]);
+  const [loadingIncidents, setLoadingIncidents] = useState(false);
+  const [acceptingId, setAcceptingId] = useState<number | null>(null);
+  const [updatingStageId, setUpdatingStageId] = useState<number | null>(null);
+  const [feedbackMessage, setFeedbackMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const isResponder = Boolean(
+    currentUser &&
+    currentUser.primary_role &&
+    currentUser.primary_role !== 'RESIDENT' &&
+    ['VOLUNTEER', 'SECURITY_STAFF', 'GUARDIAN', 'SOCIETY_ADMIN', 'PLATFORM_ADMIN'].includes(currentUser.primary_role)
+  );
+
+  const isVolunteer = currentUser?.primary_role === 'VOLUNTEER';
+
+  // Synchronize available incidents reactively from authoritative incidents prop (synced via SSE / App.tsx refresh)
+  useEffect(() => {
+    if (incidents) {
+      const open = incidents.filter(
+        (i) => (i.status === 'OPEN' || i.status === 'ESCALATED') && !i.resolved_at
+      );
+      setAvailableIncidents(open);
+    } else if (isResponder) {
+      loadAvailableIncidents();
+    }
+  }, [incidents, isResponder]);
+
+  // Load volunteer availability on mount/role change without aggressive polling
+  useEffect(() => {
+    if (isVolunteer) {
+      loadVolunteerAvailability();
+    }
+  }, [currentUser, isVolunteer]);
+
+  const loadVolunteerAvailability = async () => {
+    if (apiService.isThrottled()) return;
+    const data = await apiService.getVolunteerAvailability();
+    if (data) {
+      setVolunteerAvailability(data);
+    }
+  };
+
+  const loadAvailableIncidents = async () => {
+    if (loadingIncidents || apiService.isThrottled()) return;
+    setLoadingIncidents(true);
+    try {
+      const fetched = await apiService.getAvailableIncidents();
+      setAvailableIncidents(fetched);
+    } finally {
+      setLoadingIncidents(false);
+    }
+  };
+
+  const handleUpdateAvailability = async (status: 'AVAILABLE' | 'BUSY' | 'UNAVAILABLE') => {
+    const res = await apiService.updateVolunteerAvailability(status);
+    if (res.success && res.data) {
+      setVolunteerAvailability(res.data);
+      setFeedbackMessage({ type: 'success', text: `Availability status updated to ${status}` });
+    } else {
+      setFeedbackMessage({ type: 'error', text: res.error || 'Failed to update availability.' });
+    }
+  };
+
+  const handleAcceptIncident = async (incidentId: number) => {
+    setAcceptingId(incidentId);
+    setFeedbackMessage(null);
+    const res = await apiService.acceptIncident(incidentId);
+    setAcceptingId(null);
+    if (res.success) {
+      setFeedbackMessage({ type: 'success', text: `Successfully accepted Incident #${incidentId}. You are now the assigned responder.` });
+      await loadAvailableIncidents();
+      if (onIncidentAccepted) {
+        onIncidentAccepted();
+      }
+    } else {
+      setFeedbackMessage({ type: 'error', text: res.error || 'This incident was already accepted by another responder.' });
+      await loadAvailableIncidents();
+    }
+  };
+
+  const handleProgressAssistance = async (incidentId: number, nextStatus: AssistanceStatus, notes: string) => {
+    setUpdatingStageId(incidentId);
+    setFeedbackMessage(null);
+    const res = await apiService.updateAssistanceProgress(incidentId, nextStatus, notes);
+    setUpdatingStageId(null);
+    if (res.success) {
+      setFeedbackMessage({ type: 'success', text: `Assistance stage updated to ${nextStatus.replace(/_/g, ' ')}.` });
+      if (onRefreshData) onRefreshData();
+    } else {
+      setFeedbackMessage({ type: 'error', text: res.error || 'Failed to update assistance progress.' });
+    }
+  };
 
   // Sample verified community network for Palm Meadows
   const securityPersonnel = [
@@ -105,28 +208,283 @@ export const RespondersView: React.FC<RespondersViewProps> = ({ currentUser }) =
           </p>
         </div>
 
-        {/* Volunteer/Staff Duty Toggle if user is volunteer/staff */}
-        {(currentUser.primary_role === 'VOLUNTEER' || currentUser.primary_role === 'SECURITY_STAFF') && (
+        {/* Volunteer Availability Status Selector (Milestone 3) */}
+        {isVolunteer && (
+          <div className="bg-slate-50 border border-slate-200 p-3 rounded-2xl flex flex-col gap-2 self-start">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold text-slate-800">Volunteer Availability:</span>
+              {volunteerAvailability?.availability_updated_at && (
+                <span className="text-[10px] font-mono text-slate-400">
+                  Updated: {new Date(volunteerAvailability.availability_updated_at).toLocaleTimeString()}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => handleUpdateAvailability('AVAILABLE')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                  volunteerAvailability?.availability_status === 'AVAILABLE'
+                    ? 'bg-emerald-600 text-white shadow-sm ring-2 ring-emerald-300'
+                    : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-200'
+                }`}
+              >
+                AVAILABLE
+              </button>
+              <button
+                type="button"
+                onClick={() => handleUpdateAvailability('BUSY')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                  volunteerAvailability?.availability_status === 'BUSY'
+                    ? 'bg-amber-600 text-white shadow-sm ring-2 ring-amber-300'
+                    : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-200'
+                }`}
+              >
+                BUSY
+              </button>
+              <button
+                type="button"
+                onClick={() => handleUpdateAvailability('UNAVAILABLE')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                  volunteerAvailability?.availability_status === 'UNAVAILABLE'
+                    ? 'bg-slate-800 text-white shadow-sm ring-2 ring-slate-400'
+                    : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-200'
+                }`}
+              >
+                UNAVAILABLE
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Security Staff Duty Toggle */}
+        {currentUser.primary_role === 'SECURITY_STAFF' && (
           <div className="bg-slate-50 border border-slate-200 p-2.5 rounded-xl flex items-center gap-3 self-start">
-            <span className="text-xs font-bold text-slate-700">Emergency Response Duty:</span>
+            <span className="text-xs font-bold text-slate-700">Security Guard Duty:</span>
             <button
-              onClick={() => {
-                if (currentUser.primary_role === 'VOLUNTEER') setIsVolunteerAvailable(!isVolunteerAvailable);
-                else setIsOnDuty(!isOnDuty);
-              }}
+              onClick={() => setIsOnDuty(!isOnDuty)}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-                (currentUser.primary_role === 'VOLUNTEER' ? isVolunteerAvailable : isOnDuty)
-                  ? 'bg-emerald-600 text-white shadow-sm'
-                  : 'bg-slate-200 text-slate-600'
+                isOnDuty ? 'bg-emerald-600 text-white shadow-sm' : 'bg-slate-200 text-slate-600'
               }`}
             >
-              {(currentUser.primary_role === 'VOLUNTEER' ? isVolunteerAvailable : isOnDuty)
-                ? 'ON DUTY (AVAILABLE)'
-                : 'OFF DUTY'}
+              {isOnDuty ? 'ON DUTY' : 'OFF DUTY'}
             </button>
           </div>
         )}
       </div>
+
+      {/* Feedback Alert */}
+      {feedbackMessage && (
+        <div
+          className={`p-4 rounded-xl border text-xs font-semibold flex items-center justify-between ${
+            feedbackMessage.type === 'success'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              : 'bg-red-50 border-red-200 text-red-800'
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            {feedbackMessage.type === 'success' ? (
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            ) : (
+              <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+            )}
+            <span>{feedbackMessage.text}</span>
+          </div>
+          <button
+            onClick={() => setFeedbackMessage(null)}
+            className="text-slate-500 hover:text-slate-700 text-sm font-bold"
+          >
+            &times;
+          </button>
+        </div>
+      )}
+
+      {/* Your Active Emergency Assignments (Milestone 3) */}
+      {isResponder && (() => {
+        const myActive = (incidents || []).filter(
+          (i) =>
+            (i.status === 'ACTIVE_RESPONSE' || i.status === 'OPEN') &&
+            !i.resolved_at &&
+            currentUser &&
+            (i.assigned_responder === currentUser.id ||
+              i.assigned_responder_id === currentUser.id ||
+              (i.responder_name &&
+                (i.responder_name.toLowerCase() === currentUser.username.toLowerCase() ||
+                  i.responder_name.toLowerCase() ===
+                    `${currentUser.first_name} ${currentUser.last_name}`.trim().toLowerCase())))
+        );
+        if (myActive.length === 0) return null;
+
+        return (
+          <div className="bg-gradient-to-r from-blue-900 to-indigo-900 text-white rounded-2xl p-6 shadow-md space-y-4">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <div className="flex items-center gap-2">
+                <Activity className="w-5 h-5 text-emerald-400 animate-pulse" />
+                <h3 className="font-bold text-sm uppercase tracking-wider text-emerald-400">
+                  Your Active Emergency Assignments ({myActive.length})
+                </h3>
+              </div>
+              <span className="text-[11px] font-mono bg-blue-800/80 px-2.5 py-0.5 rounded-full border border-blue-700">
+                Exclusive Single-Responder Assignment
+              </span>
+            </div>
+
+            <div className="space-y-3">
+              {myActive.map((inc) => {
+                const stage = inc.current_assistance_status || 'ACCEPTED';
+                return (
+                  <div
+                    key={inc.id}
+                    className="p-4 bg-slate-800/90 rounded-xl border border-blue-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-bold text-sm text-white">Incident #{inc.id}</span>
+                        <span className="text-xs bg-red-500/20 text-red-300 px-2 py-0.5 rounded-full font-bold border border-red-500/30">
+                          {inc.category_display || inc.category}
+                        </span>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                          Current Stage: {stage.replace(/_/g, ' ')}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-300">
+                        Resident: <strong>{inc.resident_name}</strong> &bull; Unit: <strong>{inc.flat_display}</strong>
+                      </p>
+                      <p className="text-[11px] text-slate-400 italic">
+                        {inc.message || 'Emergency assistance in progress'}
+                      </p>
+                    </div>
+
+                    {/* Sequential Progress Action Buttons */}
+                    <div className="flex items-center gap-2 flex-wrap shrink-0">
+                      {stage === 'ACCEPTED' && (
+                        <button
+                          type="button"
+                          onClick={() => handleProgressAssistance(inc.id, 'ON_THE_WAY', 'Departing to resident unit')}
+                          disabled={updatingStageId === inc.id}
+                          className="px-3.5 py-2 bg-amber-500 hover:bg-amber-600 text-slate-900 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm"
+                        >
+                          <Navigation className="w-3.5 h-3.5" />
+                          <span>Departing: Mark On The Way</span>
+                        </button>
+                      )}
+
+                      {stage === 'ON_THE_WAY' && (
+                        <button
+                          type="button"
+                          onClick={() => handleProgressAssistance(inc.id, 'ARRIVED', 'Arrived at resident scene')}
+                          disabled={updatingStageId === inc.id}
+                          className="px-3.5 py-2 bg-purple-500 hover:bg-purple-600 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm"
+                        >
+                          <MapPin className="w-3.5 h-3.5" />
+                          <span>Arrived: Mark On Scene</span>
+                        </button>
+                      )}
+
+                      {stage === 'ARRIVED' && (
+                        <button
+                          type="button"
+                          onClick={() => handleProgressAssistance(inc.id, 'ASSISTANCE_IN_PROGRESS', 'Active assistance aid in progress')}
+                          disabled={updatingStageId === inc.id}
+                          className="px-3.5 py-2 bg-indigo-500 hover:bg-indigo-600 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm"
+                        >
+                          <Activity className="w-3.5 h-3.5" />
+                          <span>Start Aid: Assistance In Progress</span>
+                        </button>
+                      )}
+
+                      {stage === 'ASSISTANCE_IN_PROGRESS' && (
+                        <button
+                          type="button"
+                          onClick={() => handleProgressAssistance(inc.id, 'COMPLETED', 'Assistance successfully completed')}
+                          disabled={updatingStageId === inc.id}
+                          className="px-3.5 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm animate-pulse"
+                        >
+                          <CheckSquare className="w-3.5 h-3.5" />
+                          <span>Complete Aid &amp; Close Incident</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Open Community SOS Incidents Section - Awaiting Responder Acceptance */}
+      {isResponder && (
+        <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="w-5 h-5 text-red-600" />
+              <h3 className="font-bold text-slate-900 text-sm uppercase tracking-wider">
+                Open Community Emergency Incidents Awaiting Responders
+              </h3>
+            </div>
+            <button
+              onClick={() => {
+                if (onRefreshData) onRefreshData();
+                else loadAvailableIncidents();
+              }}
+              disabled={loadingIncidents}
+              className="text-xs font-semibold text-blue-600 hover:text-blue-800 flex items-center gap-1"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loadingIncidents ? 'animate-spin' : ''}`} />
+              <span>Refresh</span>
+            </button>
+          </div>
+
+          {availableIncidents.length === 0 ? (
+            <div className="p-6 text-center border border-dashed border-slate-200 rounded-xl bg-slate-50">
+              <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto mb-2" />
+              <p className="text-xs font-bold text-slate-700">All Community Incidents Covered</p>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                No active SOS alerts currently awaiting responder acceptance in your society.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {availableIncidents.map((inc) => (
+                <div
+                  key={inc.id}
+                  className="p-4 rounded-xl border border-red-200 bg-red-50/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div>
+                    <div className="flex items-center gap-2 mb-1">
+                      <span className="font-bold text-slate-900 text-sm">#{inc.id} &bull; {inc.category_display}</span>
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-600 text-white uppercase">
+                        {inc.status_display}
+                      </span>
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
+                        {inc.stage_display || inc.escalation_stage}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-800 font-medium mb-1">{inc.message}</p>
+                    <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-600 font-mono">
+                      <span>Resident: <strong>{inc.resident_name}</strong></span>
+                      <span>Flat: <strong>{inc.flat_display}</strong></span>
+                      <span>Phone: {inc.resident_phone}</span>
+                      {inc.latitude && <span>GPS: {inc.latitude}, {inc.longitude}</span>}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => handleAcceptIncident(inc.id)}
+                    disabled={acceptingId === inc.id}
+                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm shrink-0"
+                  >
+                    <UserCheck className="w-3.5 h-3.5" />
+                    <span>{acceptingId === inc.id ? 'Accepting...' : 'Accept & Respond'}</span>
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Grid: On-duty Security Guards & Certified Volunteers */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

@@ -20,6 +20,15 @@ import {
   SocietyResident,
   SecurityPersonnel,
   SecurityStaffRegisterPayload,
+  GuardianEscalationDetails,
+  EscalationEvent,
+  VolunteerAvailability,
+  IncidentAssignment,
+  AssistanceActivity,
+  AssistanceStatus,
+  IncidentDiscussion,
+  ContactCommunicationRecord,
+  ResponseUpdateItem,
 } from '../types/api';
 
 // In browser, relative URL '' routes through Vite's dev proxy straight to Django on 8001
@@ -102,6 +111,11 @@ class EmergencyApiService {
   private sseEventSource: EventSource | null = null;
   private sseOnEvent: ((event: { id: number; event_type: string; payload: Record<string, unknown> }) => void) | null = null;
 
+  // Rate Limiting & Throttling Backoff State
+  private throttleBackoffUntil: number = 0;
+  private throttleMessage: string | null = null;
+  private throttleListeners: Set<(isThrottled: boolean, waitSec: number) => void> = new Set();
+
   constructor() {
     if (typeof window !== 'undefined') {
       const storedToken = localStorage.getItem('access_token');
@@ -109,6 +123,52 @@ class EmergencyApiService {
       if (storedToken) this.token = storedToken;
       if (storedRefresh) this.refreshTokenVal = storedRefresh;
     }
+  }
+
+  public isThrottled(): boolean {
+    return Date.now() < this.throttleBackoffUntil;
+  }
+
+  public getThrottleRemainingSeconds(): number {
+    return Math.max(0, Math.ceil((this.throttleBackoffUntil - Date.now()) / 1000));
+  }
+
+  public getThrottleMessage(): string | null {
+    return this.isThrottled() ? this.throttleMessage : null;
+  }
+
+  public resetThrottleBackoff(): void {
+    this.throttleBackoffUntil = 0;
+    this.throttleMessage = null;
+    this.notifyThrottleListeners(false, 0);
+  }
+
+  public onThrottleStateChange(listener: (isThrottled: boolean, waitSec: number) => void): () => void {
+    this.throttleListeners.add(listener);
+    return () => this.throttleListeners.delete(listener);
+  }
+
+  private notifyThrottleListeners(isThrottled: boolean, waitSec: number): void {
+    this.throttleListeners.forEach((fn) => {
+      try {
+        fn(isThrottled, waitSec);
+      } catch {}
+    });
+  }
+
+  public handleThrottleResponse(res: Response, fallbackMessage?: string): string {
+    if (res.status === 429) {
+      const retryAfterHeader = res.headers.get('Retry-After');
+      let waitSec = retryAfterHeader ? parseInt(retryAfterHeader, 10) : 60;
+      if (isNaN(waitSec) || waitSec <= 0) waitSec = 60;
+      this.throttleBackoffUntil = Date.now() + Math.min(waitSec, 86400) * 1000;
+      const msg = fallbackMessage || `Request was throttled. Expected available in ${waitSec} seconds.`;
+      this.throttleMessage = msg;
+      this.notifyThrottleListeners(true, waitSec);
+      console.warn(`[API Rate Throttled (429)] ${msg} - Retrying allowed after ${new Date(this.throttleBackoffUntil).toLocaleTimeString()}`);
+      return msg;
+    }
+    return fallbackMessage || 'Request failed';
   }
 
   public setBaseUrl(url: string) {
@@ -456,6 +516,20 @@ class EmergencyApiService {
       localStorage.removeItem('access_token');
       localStorage.removeItem('refresh_token');
       localStorage.removeItem('current_user_cache');
+
+      // Milestone 3 PWA Requirement 8: Clear cached private API data on logout
+      if ('caches' in window) {
+        try {
+          const cacheKeys = await caches.keys();
+          await Promise.all(
+            cacheKeys
+              .filter((k) => k.startsWith('cerp-'))
+              .map((k) => caches.delete(k))
+          );
+        } catch (err) {
+          console.warn('[PWA] Failed to clear private caches on logout:', err);
+        }
+      }
     }
     try {
       const { signOutFirebase } = await import('./firebase');
@@ -790,6 +864,15 @@ class EmergencyApiService {
     incident?: Incident;
     error?: string;
   }> {
+    // Milestone 3 PWA Requirement 12: Ensure SOS creation is never queued or cached offline
+    if (typeof window !== 'undefined' && !navigator.onLine) {
+      return {
+        success: false,
+        error:
+          'Offline Mode: Emergency SOS cannot be dispatched without an active network connection. Please connect to Wi-Fi/cellular or dial emergency services (112 / 100) immediately.',
+      };
+    }
+
     const idempotencyKey =
       payload?.idempotency_key || `sos-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const category = payload?.category || 'GENERAL_EMERGENCY';
@@ -837,10 +920,17 @@ class EmergencyApiService {
 
   // --- Incidents ---
   public async getIncidents(): Promise<Incident[]> {
+    if (this.isThrottled()) {
+      return [];
+    }
     try {
       const res = await fetch(`${this.baseUrl}/api/v1/incidents/`, {
         headers: this.getAuthHeaders(),
       });
+      if (res.status === 429) {
+        this.handleThrottleResponse(res);
+        return [];
+      }
       if (res.ok) {
         const data = await res.json();
         return Array.isArray(data) ? data : data.results || [];
@@ -856,6 +946,10 @@ class EmergencyApiService {
       const res = await fetch(`${this.baseUrl}/api/v1/incidents/${id}/`, {
         headers: this.getAuthHeaders(),
       });
+      if (res.status === 429) {
+        this.handleThrottleResponse(res);
+        return null;
+      }
       if (res.ok) {
         return await res.json();
       }
@@ -863,23 +957,33 @@ class EmergencyApiService {
     return null;
   }
 
-  public async acknowledgeIncident(incidentId: number): Promise<{ success: boolean; error?: string }> {
+  public async acknowledgeIncident(incidentId: number): Promise<{ success: boolean; incident?: Incident; error?: string }> {
+    if (this.isThrottled()) {
+      return { success: false, error: this.getThrottleMessage() || `Action throttled. Retry in ${this.getThrottleRemainingSeconds()}s.` };
+    }
     try {
       const res = await fetch(`${this.baseUrl}/api/v1/incidents/${incidentId}/acknowledge/`, {
         method: 'POST',
         headers: this.getAuthHeaders(),
       });
-      if (res.ok) {
-        return { success: true };
-      }
       const data = await res.json().catch(() => ({}));
-      return { success: false, error: data.error || 'Failed to acknowledge incident.' };
+      if (res.ok) {
+        return { success: true, incident: data };
+      }
+      if (res.status === 429) {
+        const msg = this.handleThrottleResponse(res, data.detail || data.error);
+        return { success: false, error: msg };
+      }
+      return { success: false, error: data.error || data.detail || 'Failed to acknowledge incident.' };
     } catch (err: unknown) {
       return { success: false, error: 'Network error acknowledging incident.' };
     }
   }
 
   public async acceptIncident(incidentId: number): Promise<{ success: boolean; error?: string }> {
+    if (this.isThrottled()) {
+      return { success: false, error: this.getThrottleMessage() || `Action throttled. Retry in ${this.getThrottleRemainingSeconds()}s.` };
+    }
     try {
       const res = await fetch(`${this.baseUrl}/api/v1/incidents/${incidentId}/accept/`, {
         method: 'POST',
@@ -889,7 +993,11 @@ class EmergencyApiService {
         return { success: true };
       }
       const data = await res.json().catch(() => ({}));
-      return { success: false, error: data.error || 'This incident was already accepted by another responder.' };
+      if (res.status === 429) {
+        const msg = this.handleThrottleResponse(res, data.detail || data.error);
+        return { success: false, error: msg };
+      }
+      return { success: false, error: data.error || data.detail || 'This incident was already accepted by another responder.' };
     } catch (err: unknown) {
       return { success: false, error: 'Network error accepting incident.' };
     }
@@ -913,6 +1021,23 @@ class EmergencyApiService {
     }
   }
 
+  // --- Emergency Chat Module (Milestone 3 - Step 3: Anand) ---
+  public async getIncidentDiscussions(incidentId: number): Promise<IncidentDiscussion[]> {
+    try {
+      const res = await fetch(`${this.baseUrl}/api/v1/incidents/${incidentId}/discussions/`, {
+        headers: this.getAuthHeaders(),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data)) return data;
+        if (data && Array.isArray(data.discussions)) return data.discussions;
+      }
+    } catch (err) {
+      console.warn('[API] getIncidentDiscussions error:', err);
+    }
+    return [];
+  }
+
   public async addIncidentDiscussion(incidentId: number, message: string): Promise<boolean> {
     try {
       const res = await fetch(`${this.baseUrl}/api/v1/incidents/${incidentId}/discussions/`, {
@@ -930,12 +1055,293 @@ class EmergencyApiService {
     return this.addIncidentDiscussion(incidentId, message);
   }
 
+  // --- Contact Communication History (Milestone 3 - Step 4: Anand) ---
+  public async getContactCommunicationHistory(): Promise<ContactCommunicationRecord[]> {
+    try {
+      const res = await fetch(`${this.baseUrl}/api/v1/auth/contacts/communication-history/`, {
+        headers: this.getAuthHeaders(),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data)) return data;
+        if (data && Array.isArray(data.history)) return data.history;
+      }
+    } catch (err) {
+      console.warn('[API] getContactCommunicationHistory error:', err);
+    }
+    return [];
+  }
+
+  // --- Response Updates (Milestone 3 - Step 4: Anand) ---
+  public async getResponseUpdates(incidentId?: number): Promise<ResponseUpdateItem[]> {
+    try {
+      const url = incidentId
+        ? `${this.baseUrl}/api/v1/auth/contacts/response-updates/?incident=${incidentId}`
+        : `${this.baseUrl}/api/v1/auth/contacts/response-updates/`;
+      const res = await fetch(url, {
+        headers: this.getAuthHeaders(),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data)) return data;
+        if (data && Array.isArray(data.updates)) return data.updates;
+      }
+    } catch (err) {
+      console.warn('[API] getResponseUpdates error:', err);
+    }
+    return [];
+  }
+
+  public async postResponseUpdate(
+    message: string,
+    incidentId?: number
+  ): Promise<{ success: boolean; update?: ResponseUpdateItem; error?: string }> {
+    try {
+      const res = await fetch(`${this.baseUrl}/api/v1/auth/contacts/response-updates/`, {
+        method: 'POST',
+        headers: this.getAuthHeaders(),
+        body: JSON.stringify({
+          message,
+          ...(incidentId ? { incident_id: incidentId } : {}),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        return { success: true, update: data.update };
+      }
+      return { success: false, error: data.error || 'Failed to broadcast update.' };
+    } catch (err: any) {
+      console.error('[API] postResponseUpdate error:', err);
+      return { success: false, error: err.message || 'Network error while broadcasting update.' };
+    }
+  }
+
+  // --- Guardian Escalation Workflow (Milestone 3) ---
+  public async getGuardianEscalation(incidentId: number): Promise<GuardianEscalationDetails | null> {
+    try {
+      const res = await fetch(`${this.baseUrl}/api/v1/incidents/${incidentId}/escalation/`, {
+        headers: this.getAuthHeaders(),
+      });
+      if (res.ok) {
+        return await res.json();
+      }
+    } catch (err) {
+      console.warn('[API] getGuardianEscalation error:', err);
+    }
+    return null;
+  }
+
+  public async getEscalationHistory(incidentId: number): Promise<EscalationEvent[]> {
+    try {
+      const res = await fetch(`${this.baseUrl}/api/v1/incidents/${incidentId}/escalation/history/`, {
+        headers: this.getAuthHeaders(),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        return Array.isArray(data.events) ? data.events : [];
+      }
+    } catch (err) {
+      console.warn('[API] getEscalationHistory error:', err);
+    }
+    return [];
+  }
+
+  public async guardianRespond(
+    incidentId: number,
+    notes?: string
+  ): Promise<{ success: boolean; message?: string; error?: string }> {
+    try {
+      const res = await fetch(`${this.baseUrl}/api/v1/incidents/${incidentId}/escalation/respond/`, {
+        method: 'POST',
+        headers: this.getAuthHeaders(),
+        body: JSON.stringify({ notes }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        return { success: true, message: data.message };
+      }
+      return { success: false, error: data.error || data.detail || 'Failed to record guardian response.' };
+    } catch (err) {
+      return { success: false, error: 'Network error recording guardian response.' };
+    }
+  }
+
+  public async configureEscalationWindow(
+    incidentId: number,
+    timeouts: { t1_timeout?: number; t2_timeout?: number }
+  ): Promise<{ success: boolean; data?: any; error?: string }> {
+    try {
+      const res = await fetch(`${this.baseUrl}/api/v1/incidents/${incidentId}/configure-window/`, {
+        method: 'POST',
+        headers: this.getAuthHeaders(),
+        body: JSON.stringify(timeouts),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        return { success: true, data };
+      }
+      return { success: false, error: data.error || 'Failed to configure response window.' };
+    } catch (err) {
+      return { success: false, error: 'Network error configuring response window.' };
+    }
+  }
+
+  // --- Volunteer Availability & Community Assistance (Milestone 3) ---
+  public async getVolunteerAvailability(): Promise<VolunteerAvailability | null> {
+    if (this.isThrottled()) {
+      return null;
+    }
+    try {
+      const res = await fetch(`${this.baseUrl}/api/v1/auth/volunteer/availability/`, {
+        headers: this.getAuthHeaders(),
+      });
+      if (res.status === 429) {
+        this.handleThrottleResponse(res);
+        return null;
+      }
+      if (res.ok) {
+        return await res.json();
+      }
+    } catch (err) {
+      console.warn('[API] getVolunteerAvailability error:', err);
+    }
+    return null;
+  }
+
+  public async updateVolunteerAvailability(
+    status: 'AVAILABLE' | 'BUSY' | 'UNAVAILABLE'
+  ): Promise<{ success: boolean; data?: VolunteerAvailability; error?: string }> {
+    if (this.isThrottled()) {
+      return { success: false, error: this.getThrottleMessage() || `Action throttled. Retry in ${this.getThrottleRemainingSeconds()}s.` };
+    }
+    try {
+      const res = await fetch(`${this.baseUrl}/api/v1/auth/volunteer/availability/`, {
+        method: 'PATCH',
+        headers: this.getAuthHeaders(),
+        body: JSON.stringify({ availability_status: status }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 429) {
+        const msg = this.handleThrottleResponse(res, data.detail || data.error);
+        return { success: false, error: msg };
+      }
+      if (res.ok) {
+        return { success: true, data };
+      }
+      return { success: false, error: data.error || data.detail || 'Failed to update availability.' };
+    } catch (err) {
+      return { success: false, error: 'Network error updating availability.' };
+    }
+  }
+
+  public async getAvailableIncidents(): Promise<Incident[]> {
+    if (this.isThrottled()) {
+      return [];
+    }
+    try {
+      const res = await fetch(`${this.baseUrl}/api/v1/incidents/available/`, {
+        headers: this.getAuthHeaders(),
+      });
+      if (res.status === 429) {
+        this.handleThrottleResponse(res);
+        return [];
+      }
+      if (res.ok) {
+        const data = await res.json();
+        return Array.isArray(data) ? data : data.results || [];
+      }
+    } catch (err) {
+      console.warn('[API] getAvailableIncidents error:', err);
+    }
+    return [];
+  }
+
+  public async getIncidentAssignments(incidentId: number): Promise<IncidentAssignment[]> {
+    try {
+      const res = await fetch(`${this.baseUrl}/api/v1/incidents/${incidentId}/assignments/`, {
+        headers: this.getAuthHeaders(),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        return Array.isArray(data) ? data : data.results || [];
+      }
+    } catch (err) {
+      console.warn('[API] getIncidentAssignments error:', err);
+    }
+    return [];
+  }
+
+  public async rejectIncident(
+    incidentId: number,
+    reason?: string
+  ): Promise<{ success: boolean; message?: string; error?: string }> {
+    try {
+      const res = await fetch(`${this.baseUrl}/api/v1/incidents/${incidentId}/reject/`, {
+        method: 'POST',
+        headers: this.getAuthHeaders(),
+        body: JSON.stringify({ reason }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        return { success: true, message: data.message };
+      }
+      return { success: false, error: data.error || data.detail || 'Failed to decline assignment.' };
+    } catch (err) {
+      return { success: false, error: 'Network error declining assignment.' };
+    }
+  }
+
+  public async updateAssistanceProgress(
+    incidentId: number,
+    status: AssistanceStatus,
+    notes?: string,
+    latitude?: number | null,
+    longitude?: number | null
+  ): Promise<{ success: boolean; activity?: AssistanceActivity; incident?: Incident; incident_status?: string; error?: string }> {
+    try {
+      const res = await fetch(`${this.baseUrl}/api/v1/incidents/${incidentId}/assistance-progress/`, {
+        method: 'POST',
+        headers: this.getAuthHeaders(),
+        body: JSON.stringify({ status, notes, latitude, longitude }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        return { success: true, activity: data.activity, incident: data.incident, incident_status: data.incident?.status || data.incident_status };
+      }
+      return { success: false, error: data.error || data.detail || 'Failed to update assistance progress.' };
+    } catch (err) {
+      return { success: false, error: 'Network error updating assistance progress.' };
+    }
+  }
+
+  public async getAssistanceActivities(incidentId: number): Promise<AssistanceActivity[]> {
+    try {
+      const res = await fetch(`${this.baseUrl}/api/v1/incidents/${incidentId}/assistance-activities/`, {
+        headers: this.getAuthHeaders(),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        return Array.isArray(data) ? data : data.results || [];
+      }
+    } catch (err) {
+      console.warn('[API] getAssistanceActivities error:', err);
+    }
+    return [];
+  }
+
   // --- Community Assistance Requests ---
   public async getCommunityRequests(): Promise<CommunityAssistanceRequest[]> {
+    if (this.isThrottled()) {
+      return [];
+    }
     try {
       const res = await fetch(`${this.baseUrl}/api/v1/community-requests/`, {
         headers: this.getAuthHeaders(),
       });
+      if (res.status === 429) {
+        this.handleThrottleResponse(res);
+        return [];
+      }
       if (res.ok) {
         const data = await res.json();
         return Array.isArray(data) ? data : data.results || [];
@@ -1088,10 +1494,17 @@ class EmergencyApiService {
 
   // --- Emergency Contacts ---
   public async getEmergencyContacts(): Promise<EmergencyContact[]> {
+    if (this.isThrottled()) {
+      return [];
+    }
     try {
       const res = await fetch(`${this.baseUrl}/api/v1/auth/contacts/`, {
         headers: this.getAuthHeaders(),
       });
+      if (res.status === 429) {
+        this.handleThrottleResponse(res);
+        return [];
+      }
       if (res.ok) {
         const data = await res.json();
         return Array.isArray(data) ? data : data.results || [];
@@ -1218,10 +1631,17 @@ class EmergencyApiService {
 
   // --- Notifications ---
   public async getNotifications(): Promise<NotificationItem[]> {
+    if (this.isThrottled()) {
+      return [];
+    }
     try {
       const res = await fetch(`${this.baseUrl}/api/v1/notifications/`, {
         headers: this.getAuthHeaders(),
       });
+      if (res.status === 429) {
+        this.handleThrottleResponse(res);
+        return [];
+      }
       if (res.ok) {
         const data = await res.json();
         return Array.isArray(data) ? data : data.results || [];
@@ -1242,12 +1662,19 @@ class EmergencyApiService {
   // --- Real-Time Cross-Device Event Polling ---
   public async pollEvents(): Promise<{ events: Array<{ id: number; event_type: string; payload: Record<string, unknown> }>; latestId: number }> {
     if (!this.token) return { events: [], latestId: this.latestEventId };
+    if (this.isThrottled()) {
+      return { events: [], latestId: this.latestEventId };
+    }
 
     try {
       const url = `${this.baseUrl}/api/v1/events/poll/?since_id=${this.latestEventId}`;
       const res = await fetch(url, {
         headers: this.getAuthHeaders(),
       });
+      if (res.status === 429) {
+        this.handleThrottleResponse(res);
+        return { events: [], latestId: this.latestEventId };
+      }
       if (res.ok) {
         const data = await res.json();
         if (data.latest_id && data.latest_id > this.latestEventId) {
@@ -1323,7 +1750,7 @@ class EmergencyApiService {
   // --- Server-Sent Events (SSE) Stream ---
   /**
    * Opens an SSE connection to /api/v1/events/stream/ using the current JWT.
-   * Falls back gracefully — if the browser blocks EventSource with custom headers,
+   * Falls back gracefully â€” if the browser blocks EventSource with custom headers,
    * caller should continue using pollEvents() instead.
    *
    * NOTE: EventSource does not support custom Authorization headers natively.
@@ -1340,7 +1767,7 @@ class EmergencyApiService {
     this.stopSSEStream();
 
     try {
-      // Pass JWT as query param — required because EventSource cannot set headers
+      // Pass JWT as query param â€” required because EventSource cannot set headers
       const url = `${this.baseUrl}/api/v1/events/stream/?since_id=${this.latestEventId}&token=${encodeURIComponent(this.token)}`;
       const es = new EventSource(url);
       this.sseEventSource = es;

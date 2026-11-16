@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { User } from '../types/api';
 import { emergencyAlarm } from '../services/audio';
+import { PwaInstallButton } from './PwaInstallButton';
 
 interface HeaderProps {
   currentUser: User | null;
@@ -103,12 +104,12 @@ export const Header: React.FC<HeaderProps> = ({
               <ShieldAlert className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
             <div className="min-w-0">
-              <div className="font-bold text-sm sm:text-base tracking-tight text-white flex items-center gap-2">
+              <h1 className="font-bold text-sm sm:text-base tracking-tight text-white flex items-center gap-2">
                 <span className="truncate">ResQCommunity</span>
                 <span className="hidden sm:inline-block text-[10px] font-semibold bg-red-500/20 text-red-400 border border-red-500/30 px-2 py-0.5 rounded uppercase shrink-0">
                   Emergency Response
                 </span>
-              </div>
+              </h1>
               <p className="text-[11px] sm:text-xs text-slate-400 flex items-center gap-1.5 truncate">
                 <Building className="w-3 h-3 text-slate-400 shrink-0" />
                 <span className="truncate max-w-[130px] sm:max-w-xs md:max-w-none">
@@ -136,6 +137,9 @@ export const Header: React.FC<HeaderProps> = ({
               {isSirenActive ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4 text-amber-400" />}
               <span className="hidden md:inline">{isSirenActive ? 'Mute Siren' : 'Test Siren'}</span>
             </button>
+
+            {/* PWA Install App Button (Milestone 3 Requirement 10) */}
+            <PwaInstallButton />
 
             {/* Firebase Live Cross-Device Sync Indicator */}
             {isFirebaseConnected && (

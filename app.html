@@ -1,0 +1,1299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Community Emergency Response Platform - Milestone 3 Live Preview</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- React & ReactDOM CDN -->
+  <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+  <!-- Babel Standalone for in-browser JSX parsing -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <!-- FontAwesome Icons for crisp UI symbols -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+  <style>
+    @keyframes pulse-fast {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.85; transform: scale(1.03); }
+    }
+    .animate-pulse-fast {
+      animation: pulse-fast 1.5s infinite ease-in-out;
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 font-sans antialiased min-h-screen">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef } = React;
+
+    // Web Audio synthesizer for emergency chat chime
+    function playChime() {
+      try {
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.frequency.setValueAtTime(659.25, audioCtx.currentTime); // E5
+        gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.18);
+      } catch (e) {}
+    }
+
+    // Initial Mock Incidents
+    const initialIncidents = [
+      {
+        id: 101,
+        category: 'MEDICAL',
+        categoryDisplay: 'Medical Emergency',
+        message: 'Severe chest pain and difficulty breathing. Need immediate medical attention.',
+        residentName: 'Anita Desai',
+        flat: 'Tower A - Flat 301',
+        phone: '+91 98765 40001',
+        status: 'ACTIVE_RESPONSE',
+        stage: 'PRIMARY_GUARDIAN',
+        stageDisplay: 'Tier 1: Primary Guardian',
+        assignedResponder: 'Ramesh Singh (Security Desk)',
+        responderRole: 'SECURITY_STAFF',
+        createdAt: '10 mins ago',
+        evidenceCount: 2,
+        t1Timeout: 120,
+        t2Timeout: 180,
+      },
+      {
+        id: 102,
+        category: 'FIRE',
+        categoryDisplay: 'Fire & Gas Leak',
+        message: 'Smoke observed in electrical duct on 4th floor corridor.',
+        residentName: 'Kunal Sen',
+        flat: 'Tower B - Flat 405',
+        phone: '+91 98765 40008',
+        status: 'OPEN',
+        stage: 'SECONDARY_GUARDIAN',
+        stageDisplay: 'Tier 2: Secondary Guardian',
+        assignedResponder: null,
+        responderRole: null,
+        createdAt: '3 mins ago',
+        evidenceCount: 1,
+        t1Timeout: 120,
+        t2Timeout: 180,
+      }
+    ];
+
+    // Initial Chat Messages (Member 2 - Anand)
+    const initialDiscussions = [
+      {
+        id: 1,
+        incidentId: 101,
+        authorName: 'Anita Desai',
+        authorRole: 'RESIDENT',
+        message: 'Front door is unlocked. Please come up directly to Flat 301.',
+        createdAt: '10:14 AM',
+        isSystem: false
+      },
+      {
+        id: 2,
+        incidentId: 101,
+        authorName: 'System',
+        authorRole: 'SYSTEM',
+        message: 'Responder Ramesh Singh (SECURITY_STAFF) has accepted the incident and is responding.',
+        createdAt: '10:15 AM',
+        isSystem: true
+      },
+      {
+        id: 3,
+        incidentId: 101,
+        authorName: 'Ramesh Singh',
+        authorRole: 'SECURITY_STAFF',
+        message: 'On my way with building first-aid kit and AED. ETA 2 minutes.',
+        createdAt: '10:16 AM',
+        isSystem: false
+      },
+      {
+        id: 4,
+        incidentId: 101,
+        authorName: 'System',
+        authorRole: 'SYSTEM',
+        message: '[Assistance Update - ON_THE_WAY]: First responder is en route.',
+        createdAt: '10:16 AM',
+        isSystem: true
+      },
+      {
+        id: 5,
+        incidentId: 101,
+        authorName: 'Dr. Arvind Swaminathan',
+        authorRole: 'VOLUNTEER',
+        message: 'Resident of Flat 304 here. I am stepping out to assist Anita until security arrives.',
+        createdAt: '10:17 AM',
+        isSystem: false
+      }
+    ];
+
+    // Initial Emergency Contacts Directory (Member 2 - Anand)
+    const initialContacts = [
+      {
+        id: 1,
+        name: 'Vikram Desai',
+        relationship: 'Spouse / Next-of-Kin',
+        phone: '+91 98765 40003',
+        priorityTier: 'PRIMARY',
+        tierLabel: 'Primary Guardian (Tier 1)',
+        isVerified: true
+      },
+      {
+        id: 2,
+        name: 'Pooja Verma',
+        relationship: 'Sister',
+        phone: '+91 98765 40004',
+        priorityTier: 'SECONDARY',
+        tierLabel: 'Secondary Guardian (Tier 2)',
+        isVerified: true
+      },
+      {
+        id: 3,
+        name: 'Dr. Sanjay Sen',
+        relationship: 'Family Physician',
+        phone: '+91 98765 40005',
+        priorityTier: 'EMERGENCY',
+        tierLabel: 'Emergency Contact (Tier 3)',
+        isVerified: false
+      }
+    ];
+
+    // Communication History (Member 2 - Anand)
+    const initialHistory = [
+      {
+        id: 'esc_101',
+        type: 'ESCALATION_ALERT',
+        targetName: 'Vikram Desai',
+        targetPhone: '+91 98765 40003',
+        channel: 'SMS & PUSH',
+        title: 'SOS Incident #101 Escalation (PRIMARY_GUARDIAN)',
+        message: 'SOS Alert dispatched to Tier 1 Primary Guardian for Flat 301.',
+        status: 'DELIVERED',
+        timestamp: '10:14:02 AM'
+      },
+      {
+        id: 'verif_01',
+        type: 'VERIFICATION_CONFIRMED',
+        targetName: 'Vikram Desai',
+        targetPhone: '+91 98765 40003',
+        channel: 'SMS',
+        title: 'Contact Verification Successful',
+        message: 'Phone number verified via OTP. Designated as verified caregiver.',
+        status: 'ACKNOWLEDGED',
+        timestamp: 'Yesterday 04:30 PM'
+      },
+      {
+        id: 'verif_02',
+        type: 'VERIFICATION_CONFIRMED',
+        targetName: 'Pooja Verma',
+        targetPhone: '+91 98765 40004',
+        channel: 'SMS',
+        title: 'Contact Verification Successful',
+        message: 'Phone number verified via OTP. Designated as backup caregiver.',
+        status: 'ACKNOWLEDGED',
+        timestamp: 'Yesterday 04:35 PM'
+      }
+    ];
+
+    function App() {
+      // Navigation Tab State
+      const [currentTab, setCurrentTab] = useState('emergency-chat');
+      
+      // Role Switcher State
+      const [currentUserRole, setCurrentUserRole] = useState('RESIDENT');
+      const [currentUserName, setCurrentUserName] = useState('Anita Desai');
+
+      // Incidents State
+      const [incidents, setIncidents] = useState(initialIncidents);
+      const [selectedIncident, setSelectedIncident] = useState(initialIncidents[0]);
+
+      // Chat State (Member 2 - Anand)
+      const [discussions, setDiscussions] = useState(initialDiscussions);
+      const [chatInput, setChatInput] = useState('');
+      const [chatFilter, setChatFilter] = useState('ALL');
+      const [soundEnabled, setSoundEnabled] = useState(true);
+      const chatEndRef = useRef(null);
+
+      // Contact Directory State (Member 2 - Anand)
+      const [contacts, setContacts] = useState(initialContacts);
+      const [contactSubTab, setContactSubTab] = useState('directory');
+      const [contactSearch, setContactSearch] = useState('');
+      const [commHistory, setCommHistory] = useState(initialHistory);
+      const [showAddContactModal, setShowAddContactModal] = useState(false);
+      const [verifyModalContact, setVerifyModalContact] = useState(null);
+      const [otpInput, setOtpInput] = useState('');
+
+      // Response Updates Feed State (Member 2 - Anand)
+      const [responseNotes, setResponseNotes] = useState([
+        { id: 1, text: 'Medical team informed 108 Emergency. Ambulance dispatched from Metro Hospital.', time: '10:18 AM', author: 'Security Desk' },
+        { id: 2, text: 'Main entry gate boom barrier lifted for emergency vehicle express access.', time: '10:15 AM', author: 'Gate Control' }
+      ]);
+      const [newNoteInput, setNewNoteInput] = useState('');
+
+      // Volunteer State (Member 1 - Varshitha)
+      const [volunteerStatus, setVolunteerStatus] = useState('AVAILABLE');
+
+      // Response Window Modal State (Member 1 - Varshitha)
+      const [showWindowModal, setShowWindowModal] = useState(false);
+      const [t1Window, setT1Window] = useState(120);
+      const [t2Window, setT2Window] = useState(180);
+      const [windowNotice, setWindowNotice] = useState(null);
+
+      // Incident Closure State (Member 3 - Pujitha)
+      const [resolutionType, setResolutionType] = useState('RESOLVED_ON_SCENE');
+      const [residentCondition, setResidentCondition] = useState('STABLE');
+      const [closureNotes, setClosureNotes] = useState('');
+      const [closureSuccess, setClosureSuccess] = useState(false);
+
+      // Auto-scroll chat on change
+      useEffect(() => {
+        if (chatEndRef.current) {
+          chatEndRef.current.scrollIntoView({ behavior: 'smooth' });
+        }
+      }, [discussions, currentTab]);
+
+      // Handle Role Change
+      const handleRoleChange = (role) => {
+        setCurrentUserRole(role);
+        if (role === 'RESIDENT') setCurrentUserName('Anita Desai');
+        else if (role === 'SECURITY_STAFF') setCurrentUserName('Ramesh Singh (Security Guard)');
+        else if (role === 'VOLUNTEER') setCurrentUserName('Dr. Arvind Swaminathan (Volunteer)');
+        else if (role === 'GUARDIAN') setCurrentUserName('Vikram Desai (Primary Guardian)');
+        else setCurrentUserName('Admin Desk');
+      };
+
+      // Send Chat Message (Member 2 - Anand)
+      const handleSendMessage = (textToSend) => {
+        const msg = (textToSend || chatInput).trim();
+        if (!msg) return;
+
+        const newMsg = {
+          id: Date.now(),
+          incidentId: selectedIncident.id,
+          authorName: currentUserName,
+          authorRole: currentUserRole,
+          message: msg,
+          createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          isSystem: false
+        };
+
+        setDiscussions((prev) => [...prev, newMsg]);
+        setChatInput('');
+        if (soundEnabled) playChime();
+      };
+
+      // Responder Accepts Incident (Member 1 - Varshitha)
+      const handleAcceptIncident = () => {
+        const updated = {
+          ...selectedIncident,
+          status: 'ACTIVE_RESPONSE',
+          assignedResponder: currentUserName,
+          responderRole: currentUserRole
+        };
+        setSelectedIncident(updated);
+        setIncidents(incidents.map(i => i.id === updated.id ? updated : i));
+
+        // Post automated system update in chat
+        const sysMsg = {
+          id: Date.now(),
+          incidentId: updated.id,
+          authorName: 'System',
+          authorRole: 'SYSTEM',
+          message: `Responder ${currentUserName} (${currentUserRole}) has accepted the incident and is responding.`,
+          createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          isSystem: true
+        };
+        setDiscussions(prev => [...prev, sysMsg]);
+        if (soundEnabled) playChime();
+      };
+
+      // Progressive Assistance Tracking Milestone (Member 1 - Varshitha)
+      const handleProgressStage = (stageName) => {
+        const sysMsg = {
+          id: Date.now(),
+          incidentId: selectedIncident.id,
+          authorName: 'System',
+          authorRole: 'SYSTEM',
+          message: `[Assistance Update - ${stageName}]: Milestone recorded by ${currentUserName}.`,
+          createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          isSystem: true
+        };
+        setDiscussions(prev => [...prev, sysMsg]);
+        if (soundEnabled) playChime();
+      };
+
+      // Save Window Configuration (Member 1 - Varshitha)
+      const handleSaveWindows = () => {
+        if (t2Window < t1Window) {
+          alert('Secondary window (T2) must not be shorter than Primary window (T1).');
+          return;
+        }
+        setWindowNotice(`Configured: T1 = ${t1Window}s, T2 = ${t2Window}s.`);
+        setTimeout(() => setWindowNotice(null), 4000);
+        setShowWindowModal(false);
+      };
+
+      // Verify OTP (Member 2 - Anand)
+      const handleConfirmOtp = () => {
+        if (otpInput.length < 4) {
+          alert('Please enter a valid OTP code.');
+          return;
+        }
+        setContacts(contacts.map(c => c.id === verifyModalContact.id ? { ...c, isVerified: true } : c));
+        
+        // Add audit log
+        setCommHistory(prev => [
+          {
+            id: `verif_${Date.now()}`,
+            type: 'VERIFICATION_CONFIRMED',
+            targetName: verifyModalContact.name,
+            targetPhone: verifyModalContact.phone,
+            channel: 'SMS',
+            title: `Contact Verified (${verifyModalContact.tierLabel})`,
+            message: `Caregiver phone ${verifyModalContact.phone} confirmed via OTP code.`,
+            status: 'ACKNOWLEDGED',
+            timestamp: new Date().toLocaleTimeString()
+          },
+          ...prev
+        ]);
+
+        setVerifyModalContact(null);
+        setOtpInput('');
+      };
+
+      // Add Response Note (Member 2 - Anand)
+      const handleAddNote = () => {
+        if (!newNoteInput.trim()) return;
+        setResponseNotes(prev => [
+          { id: Date.now(), text: newNoteInput.trim(), time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), author: currentUserName },
+          ...prev
+        ]);
+        setNewNoteInput('');
+      };
+
+      // Final Closure (Member 3 - Pujitha)
+      const handleFinalClosure = () => {
+        if (!closureNotes.trim()) {
+          alert('Please input resolution summary / closure notes before final closure.');
+          return;
+        }
+        const updated = {
+          ...selectedIncident,
+          status: 'RESOLVED',
+          stageDisplay: 'Resolved & Closed'
+        };
+        setSelectedIncident(updated);
+        setIncidents(incidents.map(i => i.id === updated.id ? updated : i));
+
+        const sysMsg = {
+          id: Date.now(),
+          incidentId: updated.id,
+          authorName: 'System',
+          authorRole: 'SYSTEM',
+          message: `Incident marked RESOLVED & CLOSED by ${currentUserName}. Resolution Type: ${resolutionType}. Resident Condition: ${residentCondition}. Summary: ${closureNotes}`,
+          createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          isSystem: true
+        };
+        setDiscussions(prev => [...prev, sysMsg]);
+        setClosureSuccess(true);
+        setTimeout(() => setClosureSuccess(false), 5000);
+      };
+
+      // Filtered discussions
+      const visibleDiscussions = discussions.filter(d => {
+        if (d.incidentId !== selectedIncident.id) return false;
+        if (chatFilter === 'CHAT') return !d.isSystem;
+        if (chatFilter === 'SYSTEM') return d.isSystem;
+        return true;
+      });
+
+      // Filtered contacts
+      const filteredContacts = contacts.filter(c =>
+        c.name.toLowerCase().includes(contactSearch.toLowerCase()) ||
+        c.relationship.toLowerCase().includes(contactSearch.toLowerCase())
+      );
+
+      return (
+        <div className="flex h-screen overflow-hidden bg-slate-100">
+          {/* SIDEBAR NAVIGATION */}
+          <aside className="w-64 bg-slate-900 text-slate-300 flex flex-col shrink-0 border-r border-slate-800">
+            <div className="p-4 border-b border-slate-800 flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-red-600 flex items-center justify-center text-white font-bold shadow-lg shadow-red-600/30">
+                <i className="fa-solid fa-tower-broadcast text-lg"></i>
+              </div>
+              <div>
+                <h1 className="text-sm font-bold text-white tracking-wide leading-tight">CERP PLATFORM</h1>
+                <p className="text-[10px] text-red-400 font-semibold uppercase tracking-wider">Milestone 3 Live</p>
+              </div>
+            </div>
+
+            <nav className="flex-1 p-3 space-y-1.5 overflow-y-auto">
+              <button
+                onClick={() => setCurrentTab('emergency-chat')}
+                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all ${
+                  currentTab === 'emergency-chat'
+                    ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20'
+                    : 'text-slate-400 hover:bg-slate-800 hover:text-white'
+                }`}
+              >
+                <div className="flex items-center gap-2.5">
+                  <i className="fa-solid fa-comments text-sm w-4"></i>
+                  <span>Emergency Chat</span>
+                </div>
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-blue-500/30 text-blue-200">
+                  Step 3
+                </span>
+              </button>
+
+              <button
+                onClick={() => setCurrentTab('contacts')}
+                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all ${
+                  currentTab === 'contacts'
+                    ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20'
+                    : 'text-slate-400 hover:bg-slate-800 hover:text-white'
+                }`}
+              >
+                <div className="flex items-center gap-2.5">
+                  <i className="fa-solid fa-address-book text-sm w-4"></i>
+                  <span>Contacts & Updates</span>
+                </div>
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-blue-500/30 text-blue-200">
+                  Step 4
+                </span>
+              </button>
+
+              <button
+                onClick={() => setCurrentTab('guardians')}
+                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all ${
+                  currentTab === 'guardians'
+                    ? 'bg-amber-600 text-white shadow-md shadow-amber-600/20'
+                    : 'text-slate-400 hover:bg-slate-800 hover:text-white'
+                }`}
+              >
+                <div className="flex items-center gap-2.5">
+                  <i className="fa-solid fa-shield-halved text-sm w-4"></i>
+                  <span>Guardian Escalation</span>
+                </div>
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-amber-500/30 text-amber-200">
+                  Step 1
+                </span>
+              </button>
+
+              <button
+                onClick={() => setCurrentTab('assistance')}
+                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all ${
+                  currentTab === 'assistance'
+                    ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/20'
+                    : 'text-slate-400 hover:bg-slate-800 hover:text-white'
+                }`}
+              >
+                <div className="flex items-center gap-2.5">
+                  <i className="fa-solid fa-hands-holding-child text-sm w-4"></i>
+                  <span>Community Assistance</span>
+                </div>
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-500/30 text-emerald-200">
+                  Step 2
+                </span>
+              </button>
+
+              <button
+                onClick={() => setCurrentTab('lifecycle')}
+                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all ${
+                  currentTab === 'lifecycle'
+                    ? 'bg-purple-600 text-white shadow-md shadow-purple-600/20'
+                    : 'text-slate-400 hover:bg-slate-800 hover:text-white'
+                }`}
+              >
+                <div className="flex items-center gap-2.5">
+                  <i className="fa-solid fa-file-circle-check text-sm w-4"></i>
+                  <span>Lifecycle & Closure</span>
+                </div>
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-purple-500/30 text-purple-200">
+                  Step 5-6
+                </span>
+              </button>
+            </nav>
+
+            {/* VOLUNTEER AVAILABILITY QUICK TOGGLE (Member 1 - Step 2) */}
+            <div className="p-3 bg-slate-950/60 m-3 rounded-xl border border-slate-800 text-xs">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Volunteer Readiness:</span>
+                <span className={`w-2 h-2 rounded-full ${volunteerStatus === 'AVAILABLE' ? 'bg-emerald-500 animate-ping' : volunteerStatus === 'BUSY' ? 'bg-amber-500' : 'bg-red-500'}`}></span>
+              </div>
+              <div className="grid grid-cols-3 gap-1 text-[10px] font-bold">
+                <button
+                  onClick={() => setVolunteerStatus('AVAILABLE')}
+                  className={`py-1 rounded text-center transition-colors ${volunteerStatus === 'AVAILABLE' ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-400 hover:bg-slate-700'}`}
+                >
+                  READY
+                </button>
+                <button
+                  onClick={() => setVolunteerStatus('BUSY')}
+                  className={`py-1 rounded text-center transition-colors ${volunteerStatus === 'BUSY' ? 'bg-amber-600 text-white' : 'bg-slate-800 text-slate-400 hover:bg-slate-700'}`}
+                >
+                  BUSY
+                </button>
+                <button
+                  onClick={() => setVolunteerStatus('UNAVAILABLE')}
+                  className={`py-1 rounded text-center transition-colors ${volunteerStatus === 'UNAVAILABLE' ? 'bg-red-600 text-white' : 'bg-slate-800 text-slate-400 hover:bg-slate-700'}`}
+                >
+                  AWAY
+                </button>
+              </div>
+            </div>
+          </aside>
+
+          {/* MAIN CONTENT AREA */}
+          <div className="flex-1 flex flex-col overflow-hidden">
+            {/* TOP BAR / ROLE SWITCHER */}
+            <header className="h-14 bg-white border-b border-slate-200 px-6 flex items-center justify-between shrink-0 shadow-xs">
+              <div className="flex items-center gap-3">
+                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Viewing As:</span>
+                <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200">
+                  <button
+                    onClick={() => handleRoleChange('RESIDENT')}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
+                      currentUserRole === 'RESIDENT' ? 'bg-white text-blue-600 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Resident
+                  </button>
+                  <button
+                    onClick={() => handleRoleChange('SECURITY_STAFF')}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
+                      currentUserRole === 'SECURITY_STAFF' ? 'bg-white text-blue-600 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Security Staff
+                  </button>
+                  <button
+                    onClick={() => handleRoleChange('VOLUNTEER')}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
+                      currentUserRole === 'VOLUNTEER' ? 'bg-white text-blue-600 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Volunteer
+                  </button>
+                  <button
+                    onClick={() => handleRoleChange('GUARDIAN')}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
+                      currentUserRole === 'GUARDIAN' ? 'bg-white text-blue-600 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Guardian
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <div className="text-right">
+                  <div className="text-xs font-bold text-slate-800">{currentUserName}</div>
+                  <div className="text-[10px] text-slate-500 font-mono uppercase">{currentUserRole}</div>
+                </div>
+                <div className="w-8 h-8 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center font-bold text-xs border border-blue-200">
+                  {currentUserName.charAt(0)}
+                </div>
+              </div>
+            </header>
+
+            {/* TAB CONTENTS */}
+            <main className="flex-1 overflow-y-auto p-6">
+              {windowNotice && (
+                <div className="mb-4 p-3 bg-emerald-50 border border-emerald-300 text-emerald-800 rounded-xl text-xs flex items-center gap-2">
+                  <i className="fa-solid fa-circle-check text-emerald-600"></i>
+                  <span>{windowNotice}</span>
+                </div>
+              )}
+
+              {/* 1. EMERGENCY CHAT MODULE (Step 3: Member 2 - Anand) */}
+              {currentTab === 'emergency-chat' && (
+                <div className="max-w-5xl mx-auto bg-white rounded-2xl shadow-sm border border-slate-200 flex flex-col h-[calc(100vh-140px)] overflow-hidden">
+                  {/* Chat Header */}
+                  <div className="p-4 bg-slate-900 text-white flex items-center justify-between shrink-0">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-red-600/20 border border-red-500/40 flex items-center justify-center text-red-400">
+                        <i className="fa-solid fa-shield-virus text-lg"></i>
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h2 className="text-sm font-bold text-white">Emergency Incident #{selectedIncident.id}</h2>
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-500 text-white">
+                            {selectedIncident.categoryDisplay}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/30 text-blue-300 border border-blue-400/30">
+                            {selectedIncident.status}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-300 mt-0.5">
+                          {selectedIncident.residentName} &bull; {selectedIncident.flat}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-3">
+                      {/* Audio chime toggle */}
+                      <button
+                        onClick={() => setSoundEnabled(!soundEnabled)}
+                        title={soundEnabled ? 'Mute Chimes' : 'Enable Chimes'}
+                        className={`p-2 rounded-xl text-xs transition-colors ${soundEnabled ? 'bg-slate-800 text-emerald-400 hover:bg-slate-700' : 'bg-slate-800 text-slate-500'}`}
+                      >
+                        <i className={`fa-solid ${soundEnabled ? 'fa-volume-high' : 'fa-volume-xmark'}`}></i>
+                      </button>
+
+                      {/* Filter pill */}
+                      <div className="flex items-center bg-slate-800 p-0.5 rounded-xl text-xs">
+                        {['ALL', 'CHAT', 'SYSTEM'].map(f => (
+                          <button
+                            key={f}
+                            onClick={() => setChatFilter(f)}
+                            className={`px-2.5 py-1 rounded-lg font-bold text-[10px] transition-colors ${chatFilter === f ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}`}
+                          >
+                            {f}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Incident Summary strip */}
+                  <div className="px-4 py-2 bg-amber-50 border-b border-amber-200 text-xs text-amber-900 flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <i className="fa-solid fa-triangle-exclamation text-amber-600"></i>
+                      <span className="font-semibold">Situation:</span>
+                      <span>"{selectedIncident.message}"</span>
+                    </div>
+                    <div className="text-[11px] font-mono text-amber-800">
+                      Assigned: <span className="font-bold">{selectedIncident.assignedResponder || 'Awaiting acceptance'}</span>
+                    </div>
+                  </div>
+
+                  {/* Messages Scroll Area */}
+                  <div className="flex-1 p-4 overflow-y-auto space-y-3 bg-slate-50/50">
+                    {visibleDiscussions.length === 0 ? (
+                      <div className="text-center py-12 text-slate-400 text-xs">No messages in this filter.</div>
+                    ) : (
+                      visibleDiscussions.map(msg => {
+                        if (msg.isSystem) {
+                          return (
+                            <div key={msg.id} className="flex justify-center my-2">
+                              <div className="px-3 py-1 rounded-full bg-slate-200 text-slate-700 text-[11px] font-semibold border border-slate-300 flex items-center gap-2 shadow-2xs">
+                                <i className="fa-solid fa-circle-info text-blue-500"></i>
+                                <span>{msg.message}</span>
+                                <span className="text-[9px] text-slate-400 font-mono">{msg.createdAt}</span>
+                              </div>
+                            </div>
+                          );
+                        }
+
+                        const isMine = msg.authorName.includes(currentUserName.split(' ')[0]);
+
+                        return (
+                          <div key={msg.id} className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}>
+                            <div className="flex items-center gap-1.5 mb-0.5 text-[10px]">
+                              <span className="font-bold text-slate-700">{msg.authorName}</span>
+                              <span className={`px-1.5 py-0.2 rounded text-[9px] font-bold ${
+                                msg.authorRole === 'RESIDENT' ? 'bg-indigo-100 text-indigo-700' :
+                                msg.authorRole === 'SECURITY_STAFF' ? 'bg-amber-100 text-amber-800' :
+                                msg.authorRole === 'VOLUNTEER' ? 'bg-emerald-100 text-emerald-800' :
+                                'bg-purple-100 text-purple-800'
+                              }`}>
+                                {msg.authorRole}
+                              </span>
+                              <span className="text-slate-400 font-mono">{msg.createdAt}</span>
+                            </div>
+                            <div className={`max-w-md px-3.5 py-2 rounded-2xl text-xs font-medium shadow-2xs leading-relaxed ${
+                              isMine ? 'bg-blue-600 text-white rounded-tr-xs' : 'bg-white text-slate-800 border border-slate-200 rounded-tl-xs'
+                            }`}>
+                              {msg.message}
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                    <div ref={chatEndRef} />
+                  </div>
+
+                  {/* Canned Emergency Presets */}
+                  <div className="px-4 py-2 bg-white border-t border-slate-200 flex flex-wrap gap-1.5">
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
+                      <i className="fa-solid fa-bolt text-amber-500"></i> Presets:
+                    </span>
+                    {currentUserRole === 'RESIDENT' ? (
+                      <>
+                        <button onClick={() => handleSendMessage('Front door is unlocked. Come straight up.')} className="px-2 py-0.5 bg-slate-100 hover:bg-blue-50 hover:text-blue-600 rounded text-[11px] font-medium border border-slate-200">
+                          Door Unlocked
+                        </button>
+                        <button onClick={() => handleSendMessage('Need immediate wheelchair / stretcher.')} className="px-2 py-0.5 bg-slate-100 hover:bg-blue-50 hover:text-blue-600 rounded text-[11px] font-medium border border-slate-200">
+                          Need Stretcher
+                        </button>
+                        <button onClick={() => handleSendMessage('Oxygen inhaler urgently needed.')} className="px-2 py-0.5 bg-slate-100 hover:bg-blue-50 hover:text-blue-600 rounded text-[11px] font-medium border border-slate-200">
+                          Oxygen Needed
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button onClick={() => handleSendMessage('En route with building first aid kit.')} className="px-2 py-0.5 bg-slate-100 hover:bg-blue-50 hover:text-blue-600 rounded text-[11px] font-medium border border-slate-200">
+                          En Route with Kit
+                        </button>
+                        <button onClick={() => handleSendMessage('Main gate notified 108 ambulance service.')} className="px-2 py-0.5 bg-slate-100 hover:bg-blue-50 hover:text-blue-600 rounded text-[11px] font-medium border border-slate-200">
+                          Notified 108
+                        </button>
+                        <button onClick={() => handleSendMessage('Arrived at flat entrance.')} className="px-2 py-0.5 bg-slate-100 hover:bg-blue-50 hover:text-blue-600 rounded text-[11px] font-medium border border-slate-200">
+                          Arrived at Door
+                        </button>
+                      </>
+                    )}
+                  </div>
+
+                  {/* Input Box */}
+                  <form
+                    onSubmit={(e) => { e.preventDefault(); handleSendMessage(); }}
+                    className="p-3 bg-white border-t border-slate-200 flex items-center gap-2"
+                  >
+                    <input
+                      type="text"
+                      value={chatInput}
+                      onChange={(e) => setChatInput(e.target.value)}
+                      placeholder="Type emergency update or instruction (Enter to send)..."
+                      className="flex-1 px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!chatInput.trim()}
+                      className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs shadow-sm flex items-center gap-1.5 disabled:opacity-40"
+                    >
+                      <i className="fa-solid fa-paper-plane text-xs"></i>
+                      <span>Send</span>
+                    </button>
+                  </form>
+                </div>
+              )}
+
+              {/* 2. CONTACT DIRECTORY & RESPONSE UPDATES (Step 4: Member 2 - Anand) */}
+              {currentTab === 'contacts' && (
+                <div className="max-w-5xl mx-auto space-y-4">
+                  {/* Sub-tabs header */}
+                  <div className="bg-white rounded-2xl p-2 border border-slate-200 flex items-center justify-between shadow-xs">
+                    <div className="flex items-center gap-1">
+                      <button
+                        onClick={() => setContactSubTab('directory')}
+                        className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors ${contactSubTab === 'directory' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
+                      >
+                        <i className="fa-solid fa-users mr-1.5"></i> Directory Roster
+                      </button>
+                      <button
+                        onClick={() => setContactSubTab('updates')}
+                        className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors ${contactSubTab === 'updates' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
+                      >
+                        <i className="fa-solid fa-bullhorn mr-1.5"></i> Response Updates
+                      </button>
+                      <button
+                        onClick={() => setContactSubTab('history')}
+                        className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors ${contactSubTab === 'history' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
+                      >
+                        <i className="fa-solid fa-clock-rotate-left mr-1.5"></i> Communication History
+                      </button>
+                      <button
+                        onClick={() => setContactSubTab('card')}
+                        className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors ${contactSubTab === 'card' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
+                      >
+                        <i className="fa-solid fa-address-card mr-1.5"></i> Emergency Card
+                      </button>
+                    </div>
+
+                    {contactSubTab === 'directory' && (
+                      <button
+                        onClick={() => setShowAddContactModal(true)}
+                        className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-xs"
+                      >
+                        <i className="fa-solid fa-plus text-xs"></i>
+                        <span>Add Contact</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Sub-tab 1: Directory Roster */}
+                  {contactSubTab === 'directory' && (
+                    <div className="space-y-4">
+                      {/* Search Bar */}
+                      <div className="relative">
+                        <i className="fa-solid fa-magnifying-glass absolute left-3.5 top-3 text-slate-400 text-xs"></i>
+                        <input
+                          type="text"
+                          value={contactSearch}
+                          onChange={(e) => setContactSearch(e.target.value)}
+                          placeholder="Search emergency contacts by name or relationship..."
+                          className="w-full pl-9 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        />
+                      </div>
+
+                      {/* 3-Tier Grid */}
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        {filteredContacts.map(c => (
+                          <div key={c.id} className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs flex flex-col justify-between">
+                            <div>
+                              <div className="flex items-center justify-between mb-2">
+                                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                  c.priorityTier === 'PRIMARY' ? 'bg-red-100 text-red-700 border border-red-200' :
+                                  c.priorityTier === 'SECONDARY' ? 'bg-amber-100 text-amber-700 border border-amber-200' :
+                                  'bg-slate-100 text-slate-700 border border-slate-200'
+                                }`}>
+                                  {c.tierLabel}
+                                </span>
+                                {c.isVerified ? (
+                                  <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full flex items-center gap-1 border border-emerald-200">
+                                    <i className="fa-solid fa-circle-check"></i> Verified
+                                  </span>
+                                ) : (
+                                  <button
+                                    onClick={() => setVerifyModalContact(c)}
+                                    className="text-[10px] font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 px-2 py-0.5 rounded-full flex items-center gap-1 border border-amber-200"
+                                  >
+                                    <i className="fa-solid fa-key"></i> Verify OTP
+                                  </button>
+                                )}
+                              </div>
+                              <h3 className="text-sm font-bold text-slate-900">{c.name}</h3>
+                              <p className="text-xs text-slate-500 mb-3">{c.relationship}</p>
+                              <div className="p-2 bg-slate-50 rounded-xl border border-slate-100 font-mono text-xs text-slate-700 flex items-center gap-2 mb-4">
+                                <i className="fa-solid fa-phone text-slate-400 text-xs"></i>
+                                <span>{c.phone}</span>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-2 pt-2 border-t border-slate-100 text-xs">
+                              <button
+                                onClick={() => alert(`Calling ${c.name} at ${c.phone}...`)}
+                                className="flex-1 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold rounded-lg flex items-center justify-center gap-1"
+                              >
+                                <i className="fa-solid fa-phone text-xs"></i> Call
+                              </button>
+                              <button
+                                onClick={() => alert(`SMS alert simulation dispatched to ${c.phone}`)}
+                                className="flex-1 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold rounded-lg flex items-center justify-center gap-1"
+                              >
+                                <i className="fa-solid fa-message text-xs"></i> SMS
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Sub-tab 2: Response Updates Feed */}
+                  {contactSubTab === 'updates' && (
+                    <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs space-y-4">
+                      <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                        <div>
+                          <h3 className="text-sm font-bold text-slate-900">Live Response Updates & Broadcasts</h3>
+                          <p className="text-xs text-slate-500">Security desk announcements and perimeter situational feed</p>
+                        </div>
+                      </div>
+
+                      {/* Post Update */}
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={newNoteInput}
+                          onChange={(e) => setNewNoteInput(e.target.value)}
+                          placeholder="Post response bulletin or gate access update..."
+                          className="flex-1 px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        />
+                        <button
+                          onClick={handleAddNote}
+                          className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs"
+                        >
+                          Broadcast Note
+                        </button>
+                      </div>
+
+                      {/* Feed list */}
+                      <div className="space-y-3 pt-2">
+                        {responseNotes.map(n => (
+                          <div key={n.id} className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs">
+                            <div className="flex items-center justify-between text-slate-400 mb-1">
+                              <span className="font-bold text-slate-700">{n.author}</span>
+                              <span className="font-mono text-[10px]">{n.time}</span>
+                            </div>
+                            <p className="text-slate-800 font-medium">{n.text}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Sub-tab 3: Communication History */}
+                  {contactSubTab === 'history' && (
+                    <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs space-y-3">
+                      <div>
+                        <h3 className="text-sm font-bold text-slate-900">Communication & Escalation History Log</h3>
+                        <p className="text-xs text-slate-500">Truthful gateway dispatches, SMS delivery receipts, and verification audits</p>
+                      </div>
+
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-xs text-left">
+                          <thead className="bg-slate-50 text-slate-400 font-mono uppercase text-[10px] border-b border-slate-200">
+                            <tr>
+                              <th className="p-2.5">Time</th>
+                              <th className="p-2.5">Type</th>
+                              <th className="p-2.5">Recipient</th>
+                              <th className="p-2.5">Channel</th>
+                              <th className="p-2.5">Details</th>
+                              <th className="p-2.5">Delivery Status</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {commHistory.map(h => (
+                              <tr key={h.id} className="hover:bg-slate-50/50">
+                                <td className="p-2.5 font-mono text-[10px] text-slate-500">{h.timestamp}</td>
+                                <td className="p-2.5 font-bold text-slate-800">{h.type}</td>
+                                <td className="p-2.5">
+                                  <div className="font-semibold text-slate-800">{h.targetName}</div>
+                                  <div className="text-[10px] font-mono text-slate-400">{h.targetPhone}</div>
+                                </td>
+                                <td className="p-2.5 font-mono text-[10px]">{h.channel}</td>
+                                <td className="p-2.5 text-slate-600 max-w-xs">{h.message}</td>
+                                <td className="p-2.5">
+                                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                    h.status === 'DELIVERED' ? 'bg-emerald-100 text-emerald-700' :
+                                    h.status === 'ACKNOWLEDGED' ? 'bg-blue-100 text-blue-700' :
+                                    h.status === 'SENT' ? 'bg-amber-100 text-amber-700' :
+                                    'bg-red-100 text-red-700'
+                                  }`}>
+                                    {h.status}
+                                  </span>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Sub-tab 4: Printable Emergency Card */}
+                  {contactSubTab === 'card' && (
+                    <div className="bg-white rounded-2xl p-6 border-2 border-red-500 shadow-md max-w-2xl mx-auto space-y-5">
+                      <div className="flex items-center justify-between border-b-2 border-red-500 pb-3">
+                        <div>
+                          <h2 className="text-lg font-black text-red-600 tracking-wider">RESIDENCE EMERGENCY CARD</h2>
+                          <p className="text-xs text-slate-500 font-semibold">Greenwood Heights &bull; Flat 301</p>
+                        </div>
+                        <button
+                          onClick={() => window.print()}
+                          className="px-3.5 py-1.5 bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-sm"
+                        >
+                          <i className="fa-solid fa-print"></i> Print Card
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-4">
+                        <div className="p-3 bg-red-50 rounded-xl border border-red-200">
+                          <span className="text-[10px] font-bold text-red-700 uppercase">Primary Guardian (Tier 1)</span>
+                          <div className="text-sm font-bold text-slate-900 mt-1">Vikram Desai (Spouse)</div>
+                          <div className="text-xs font-mono font-bold text-red-600 mt-0.5">+91 98765 40003</div>
+                        </div>
+                        <div className="p-3 bg-amber-50 rounded-xl border border-amber-200">
+                          <span className="text-[10px] font-bold text-amber-700 uppercase">Secondary Guardian (Tier 2)</span>
+                          <div className="text-sm font-bold text-slate-900 mt-1">Pooja Verma (Sister)</div>
+                          <div className="text-xs font-mono font-bold text-amber-700 mt-0.5">+91 98765 40004</div>
+                        </div>
+                      </div>
+
+                      <div className="p-4 bg-slate-900 text-white rounded-xl space-y-2">
+                        <div className="text-xs font-bold text-red-400 uppercase tracking-wider">National & Society Helplines</div>
+                        <div className="grid grid-cols-4 gap-2 text-center text-xs pt-1">
+                          <div className="bg-slate-800 p-2 rounded-lg">
+                            <div className="text-red-400 font-mono font-bold text-sm">112</div>
+                            <div className="text-[9px] text-slate-400">All Emergency</div>
+                          </div>
+                          <div className="bg-slate-800 p-2 rounded-lg">
+                            <div className="text-red-400 font-mono font-bold text-sm">108</div>
+                            <div className="text-[9px] text-slate-400">Ambulance</div>
+                          </div>
+                          <div className="bg-slate-800 p-2 rounded-lg">
+                            <div className="text-red-400 font-mono font-bold text-sm">101</div>
+                            <div className="text-[9px] text-slate-400">Fire Dept</div>
+                          </div>
+                          <div className="bg-slate-800 p-2 rounded-lg">
+                            <div className="text-emerald-400 font-mono font-bold text-sm">Ext. 9</div>
+                            <div className="text-[9px] text-slate-400">Security Desk</div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* 3. GUARDIAN ESCALATION WORKFLOW (Step 1: Member 1 - Varshitha) */}
+              {currentTab === 'guardians' && (
+                <div className="max-w-4xl mx-auto space-y-5">
+                  <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs flex items-center justify-between">
+                    <div>
+                      <h2 className="text-sm font-bold text-slate-900">Guardian Escalation Pipeline</h2>
+                      <p className="text-xs text-slate-500">Automated sequential escalation when emergencies are unacknowledged</p>
+                    </div>
+                    <button
+                      onClick={() => setShowWindowModal(true)}
+                      className="px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-xs"
+                    >
+                      <i className="fa-solid fa-clock"></i> Configure Response Windows
+                    </button>
+                  </div>
+
+                  {/* Visual Stepper */}
+                  <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs space-y-6">
+                    <div className="grid grid-cols-3 gap-4 relative">
+                      <div className="p-4 rounded-xl border-2 border-red-500 bg-red-50/50 relative">
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-600 text-white">Tier 1</span>
+                        <h4 className="font-bold text-xs text-slate-900 mt-2">Primary Guardian</h4>
+                        <p className="text-[11px] text-slate-600 mt-1">Instant SMS & in-app push alert dispatched immediately.</p>
+                        <div className="mt-3 text-[10px] font-mono text-red-700 font-bold">
+                          Window (T1): {t1Window} seconds
+                        </div>
+                      </div>
+
+                      <div className="p-4 rounded-xl border-2 border-amber-500 bg-amber-50/50 relative">
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-600 text-white">Tier 2</span>
+                        <h4 className="font-bold text-xs text-slate-900 mt-2">Secondary Guardian</h4>
+                        <p className="text-[11px] text-slate-600 mt-1">Auto-escalates if Tier 1 remains unacknowledged.</p>
+                        <div className="mt-3 text-[10px] font-mono text-amber-700 font-bold">
+                          Window (T2): {t2Window} seconds
+                        </div>
+                      </div>
+
+                      <div className="p-4 rounded-xl border-2 border-blue-500 bg-blue-50/50 relative">
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-600 text-white">Tier 3</span>
+                        <h4 className="font-bold text-xs text-slate-900 mt-2">Community Broadcast</h4>
+                        <p className="text-[11px] text-slate-600 mt-1">Dispatched to on-duty security and certified volunteers.</p>
+                        <div className="mt-3 text-[10px] font-mono text-blue-700 font-bold">
+                          Final Fallback Stage
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs text-slate-600 flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <i className="fa-solid fa-lock text-slate-400"></i>
+                        <span>Immediate Cut-off: Escalation terminates instantly when any guardian or responder acknowledges.</span>
+                      </div>
+                      <span className="text-emerald-700 font-bold">Status: Active Engine</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* 4. COMMUNITY ASSISTANCE MANAGEMENT (Step 2: Member 1 - Varshitha) */}
+              {currentTab === 'assistance' && (
+                <div className="max-w-4xl mx-auto space-y-5">
+                  <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs flex items-center justify-between">
+                    <div>
+                      <h2 className="text-sm font-bold text-slate-900">Community First-Response Dispatch</h2>
+                      <p className="text-xs text-slate-500">Atomic acceptance and 5-stage progressive assistance tracking</p>
+                    </div>
+                    {selectedIncident.status === 'OPEN' ? (
+                      <button
+                        onClick={handleAcceptIncident}
+                        className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-sm"
+                      >
+                        <i className="fa-solid fa-hand-holding-hand"></i> Accept Incident & Respond
+                      </button>
+                    ) : (
+                      <span className="px-3 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-bold">
+                        Assigned to: {selectedIncident.assignedResponder}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* 5-Stage Progressive Assistance Milestones */}
+                  <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs space-y-4">
+                    <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider">Progressive Assistance Milestones:</h3>
+                    <div className="grid grid-cols-5 gap-2">
+                      {[
+                        { key: 'ACCEPTED', label: '1. Accepted' },
+                        { key: 'ON_THE_WAY', label: '2. On The Way' },
+                        { key: 'ARRIVED', label: '3. Arrived' },
+                        { key: 'ASSISTANCE_IN_PROGRESS', label: '4. In Progress' },
+                        { key: 'COMPLETED', label: '5. Completed' }
+                      ].map(stage => (
+                        <button
+                          key={stage.key}
+                          onClick={() => handleProgressStage(stage.key)}
+                          className="p-3 rounded-xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/50 text-center transition-all text-xs font-bold text-slate-700"
+                        >
+                          {stage.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* 5. INCIDENT LIFECYCLE & CLOSURE (Step 5-6: Member 3 - Pujitha) */}
+              {currentTab === 'lifecycle' && (
+                <div className="max-w-4xl mx-auto space-y-5">
+                  <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs">
+                    <h2 className="text-sm font-bold text-slate-900">Incident Lifecycle & Closure Documentation</h2>
+                    <p className="text-xs text-slate-500">Record formal resolution details, resident condition, and execute final closure</p>
+                  </div>
+
+                  {closureSuccess && (
+                    <div className="p-3 bg-purple-50 border border-purple-300 text-purple-900 rounded-xl text-xs font-bold">
+                      Incident #{selectedIncident.id} has been formally recorded and transitioned to immutable CLOSED status.
+                    </div>
+                  )}
+
+                  <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs space-y-4">
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">Resolution Type:</label>
+                        <select
+                          value={resolutionType}
+                          onChange={(e) => setResolutionType(e.target.value)}
+                          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
+                        >
+                          <option value="RESOLVED_ON_SCENE">Resolved on Scene</option>
+                          <option value="REFERRED_TO_HOSPITAL">Referred to Hospital</option>
+                          <option value="FALSE_ALARM">False Alarm</option>
+                          <option value="EXTERNAL_SERVICES_HANDOVER">Handed to 108/Police</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">Resident Condition:</label>
+                        <select
+                          value={residentCondition}
+                          onChange={(e) => setResidentCondition(e.target.value)}
+                          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
+                        >
+                          <option value="STABLE">Stable & Conscious</option>
+                          <option value="INJURED_TREATED">Injured but Treated</option>
+                          <option value="CRITICAL_TRANSFERRED">Critical - Transferred</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Closure Summary & Actions Taken:</label>
+                      <textarea
+                        rows={3}
+                        value={closureNotes}
+                        onChange={(e) => setClosureNotes(e.target.value)}
+                        placeholder="Detail actions taken, medical supplies used, or hospital transfer notes..."
+                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:ring-2 focus:ring-purple-500"
+                      />
+                    </div>
+
+                    <div className="pt-2 flex justify-end">
+                      <button
+                        onClick={handleFinalClosure}
+                        className="px-5 py-2.5 bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-xl text-xs shadow-sm flex items-center gap-2"
+                      >
+                        <i className="fa-solid fa-lock"></i>
+                        <span>Execute Final Incident Closure</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </main>
+          </div>
+
+          {/* RESPONSE WINDOW CONFIGURATION MODAL (Step 1) */}
+          {showWindowModal && (
+            <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-2xs flex items-center justify-center p-4 z-50">
+              <div className="bg-white rounded-2xl p-6 max-w-md w-full shadow-xl space-y-4">
+                <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                  <h3 className="text-sm font-bold text-slate-900">Configure Escalation Timeouts</h3>
+                  <button onClick={() => setShowWindowModal(false)} className="text-slate-400 hover:text-slate-600 text-sm">
+                    <i className="fa-solid fa-xmark"></i>
+                  </button>
+                </div>
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Tier 1 Primary Timeout (T1 in seconds):</label>
+                    <input
+                      type="number"
+                      value={t1Window}
+                      onChange={(e) => setT1Window(parseInt(e.target.value) || 30)}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs"
+                    />
+                    <span className="text-[10px] text-slate-400">Default: 120s (2 minutes). Bounds: 30s - 1800s.</span>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Tier 2 Secondary Timeout (T2 in seconds):</label>
+                    <input
+                      type="number"
+                      value={t2Window}
+                      onChange={(e) => setT2Window(parseInt(e.target.value) || 30)}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs"
+                    />
+                    <span className="text-[10px] text-slate-400">Default: 180s (3 minutes). Must be &ge; T1.</span>
+                  </div>
+                </div>
+                <div className="pt-2 flex justify-end gap-2">
+                  <button onClick={() => setShowWindowModal(false)} className="px-3.5 py-1.5 rounded-xl text-xs text-slate-600">Cancel</button>
+                  <button onClick={handleSaveWindows} className="px-4 py-1.5 bg-amber-600 text-white font-bold rounded-xl text-xs">Save Timeouts</button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* OTP VERIFICATION MODAL (Step 4) */}
+          {verifyModalContact && (
+            <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-2xs flex items-center justify-center p-4 z-50">
+              <div className="bg-white rounded-2xl p-6 max-w-sm w-full shadow-xl space-y-4">
+                <div className="text-center">
+                  <div className="w-12 h-12 rounded-full bg-blue-50 text-blue-600 mx-auto flex items-center justify-center text-lg mb-2">
+                    <i className="fa-solid fa-shield-halved"></i>
+                  </div>
+                  <h3 className="text-sm font-bold text-slate-900">Verify Caregiver Phone</h3>
+                  <p className="text-xs text-slate-500 mt-1">SMS 6-digit code dispatched to {verifyModalContact.phone}</p>
+                </div>
+                <input
+                  type="text"
+                  maxLength={6}
+                  value={otpInput}
+                  onChange={(e) => setOtpInput(e.target.value)}
+                  placeholder="Enter OTP (e.g. 582910)"
+                  className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-center text-sm font-mono tracking-widest focus:ring-2 focus:ring-blue-500"
+                />
+                <div className="flex gap-2">
+                  <button onClick={() => setVerifyModalContact(null)} className="flex-1 py-2 rounded-xl text-xs text-slate-600 border border-slate-200">Cancel</button>
+                  <button onClick={handleConfirmOtp} className="flex-1 py-2 bg-blue-600 text-white font-bold rounded-xl text-xs">Verify Code</button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
+

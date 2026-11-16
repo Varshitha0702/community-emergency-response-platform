@@ -9,7 +9,7 @@ export type UserRole =
 export interface ResidentProfile {
   society: number;
   society_name?: string;
-  society_details?: { id: number; name: string; code?: string };
+  society_details?: { id: number; name: string; code?: string; emergency_desk_phone?: string };
   current_flat?: number;
   flat_details?: Flat;
   flat_display?: string;
@@ -43,10 +43,27 @@ export interface StaffProfile {
 export interface VolunteerProfile {
   society: number;
   society_name?: string;
+  availability_status?: 'AVAILABLE' | 'BUSY' | 'UNAVAILABLE';
+  availability_updated_at?: string;
   is_available: boolean;
   first_aid_certified: boolean;
   cpr_trained: boolean;
   skills_description: string;
+  total_incidents_assisted: number;
+}
+
+export interface VolunteerAvailability {
+  user_id: number;
+  username: string;
+  full_name: string;
+  society: number;
+  society_name?: string;
+  availability_status: 'AVAILABLE' | 'BUSY' | 'UNAVAILABLE';
+  availability_updated_at: string;
+  is_available: boolean;
+  first_aid_certified: boolean;
+  cpr_trained: boolean;
+  skills_description?: string;
   total_incidents_assisted: number;
 }
 
@@ -125,10 +142,26 @@ export type EscalationStage =
 export interface IncidentDiscussion {
   id: number;
   incident: number;
+  author?: number;
   author_name: string;
   author_role: string;
+  author_role_display?: string;
+  is_system?: boolean;
   message: string;
   created_at: string;
+}
+
+export interface ContactCommunicationRecord {
+  id: string;
+  type: string;
+  target_name: string;
+  target_phone: string;
+  channel: string;
+  title: string;
+  message: string;
+  status: 'PENDING' | 'SENT' | 'DELIVERED' | 'ACKNOWLEDGED' | 'FAILED' | string;
+  incident_id?: number | null;
+  timestamp: string;
 }
 
 export interface Incident {
@@ -148,6 +181,7 @@ export interface Incident {
   status_display: string;
   escalation_stage: EscalationStage;
   stage_display: string;
+  assigned_responder?: number | null;
   assigned_responder_id?: number | null;
   responder_name?: string | null;
   responder_role?: string | null;
@@ -155,7 +189,115 @@ export interface Incident {
   resolved_at?: string | null;
   closure_notes?: string;
   discussions: IncidentDiscussion[];
+  escalation_level?: number;
+  escalation_status?: string;
+  response_deadline?: string | null;
+  guardian_responded_at?: string | null;
+  responding_guardian?: number | null;
+  custom_t1_timeout?: number | null;
+  custom_t2_timeout?: number | null;
+  current_assistance_status?: AssistanceStatus | string;
+  assignments?: IncidentAssignment[];
+  assistance_activities?: AssistanceActivity[];
   created_at: string;
+}
+
+export type AssistanceStatus =
+  | 'ACCEPTED'
+  | 'ON_THE_WAY'
+  | 'ARRIVED'
+  | 'ASSISTANCE_IN_PROGRESS'
+  | 'COMPLETED';
+
+export interface IncidentAssignment {
+  id: number;
+  incident: number;
+  responder: number;
+  responder_name?: string;
+  responder_phone?: string;
+  responder_role: string;
+  responder_role_display?: string;
+  status: 'PENDING' | 'ACCEPTED' | 'REJECTED' | 'CANCELLED' | 'COMPLETED';
+  status_display?: string;
+  assigned_at: string;
+  accepted_at?: string | null;
+  rejected_at?: string | null;
+  rejection_reason?: string;
+  notes?: string;
+}
+
+export interface AssistanceActivity {
+  id: number;
+  incident: number;
+  assignment?: number | null;
+  responder: number;
+  responder_name?: string;
+  responder_role?: string;
+  status: AssistanceStatus;
+  status_display?: string;
+  notes?: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  created_at: string;
+}
+
+export interface EscalationEvent {
+  id: number;
+  incident: number;
+  level: number;
+  stage: string;
+  event_type: string;
+  event_type_display: string;
+  target_name?: string;
+  target_phone?: string;
+  target_user?: number | null;
+  target_user_name?: string | null;
+  response_deadline?: string | null;
+  notes?: string;
+  created_at: string;
+}
+
+export interface GuardianEscalationDetails {
+  incident_id: number;
+  escalation_level: number;
+  escalation_stage: EscalationStage;
+  stage_display: string;
+  escalation_status: string;
+  incident_status: IncidentStatus;
+  response_deadline: string | null;
+  seconds_remaining: number;
+  is_deadline_expired: boolean;
+  guardian_responded_at: string | null;
+  responding_guardian: {
+    id: number;
+    name: string;
+    phone: string;
+    role: string;
+  } | null;
+  configured_timeouts: {
+    t1_timeout_seconds: number;
+    t2_timeout_seconds: number;
+    is_custom: boolean;
+  };
+  primary_guardian: {
+    name: string;
+    phone: string;
+    relationship: string;
+    is_verified: boolean;
+  } | null;
+  secondary_guardian: {
+    name: string;
+    phone: string;
+    relationship: string;
+    is_verified: boolean;
+  } | null;
+  emergency_contacts: Array<{
+    name: string;
+    phone: string;
+    relationship: string;
+    is_verified: boolean;
+  }>;
+  can_respond: boolean;
 }
 
 export type CommunityHelpCategory =
@@ -403,6 +545,16 @@ export interface DatabaseHealth {
   latency_ms?: number | null;
   server_version?: string | null;
   error?: string | null;
+}
+
+export interface ResponseUpdateItem {
+  id: number | string;
+  incident_id?: number | null;
+  author_name: string;
+  author_role: string;
+  author_role_display?: string;
+  message: string;
+  created_at: string;
 }
 
 export interface HealthCheckResponse {

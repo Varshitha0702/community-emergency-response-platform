@@ -13,6 +13,7 @@ from .models import (
     DeviceToken,
     SystemEvent,
     GuardianInvitation,
+    EscalationEvent,
 )
 
 logger = logging.getLogger(__name__)
@@ -169,22 +170,36 @@ def escalate_incident(incident_id, target_stage=None, force=False, custom_t1=Non
             return False, "Incident not found"
 
         # 1. Check if incident has already been acknowledged or resolved
+        # Check if custom timeouts exist on incident
+        if custom_t1 is None and incident.custom_t1_timeout:
+            custom_t1 = incident.custom_t1_timeout
+        if custom_t2 is None and incident.custom_t2_timeout:
+            custom_t2 = incident.custom_t2_timeout
+        t1_timeout, t2_timeout, _ = get_escalation_timeouts(custom_t1, custom_t2)
+
         is_handled = (
-            incident.acknowledged_at is not None
-            or incident.resolved_at is not None
+            incident.resolved_at is not None
+            or incident.status in [Incident.Status.RESOLVED, Incident.Status.CANCELLED]
+            or incident.acknowledged_at is not None
             or incident.assigned_responder is not None
+            or incident.guardian_responded_at is not None
+            or incident.escalation_status == 'ACKNOWLEDGED'
             or incident.status in [
                 Incident.Status.ACKNOWLEDGED,
                 Incident.Status.ACCEPTED,
                 Incident.Status.ACTIVE_RESPONSE,
-                Incident.Status.RESOLVED,
-                Incident.Status.CANCELLED,
             ]
         )
         if is_handled:
+            # If incident is resolved or cancelled, ensure its escalation workflow is stopped
+            if incident.status in [Incident.Status.RESOLVED, Incident.Status.CANCELLED] or incident.resolved_at is not None:
+                if incident.escalation_status not in ['COMPLETED', 'CANCELLED'] or incident.response_deadline is not None:
+                    incident.escalation_status = 'CANCELLED' if incident.status == Incident.Status.CANCELLED else 'COMPLETED'
+                    incident.response_deadline = None
+                    incident.save(update_fields=['escalation_status', 'response_deadline'])
             logger.info(
                 f"Incident #{incident.id} is already handled (status={incident.status}, "
-                f"acknowledged_at={incident.acknowledged_at}). Escalation stopped."
+                f"acknowledged_at={incident.acknowledged_at}, resolved_at={incident.resolved_at}). Escalation stopped."
             )
             return False, f"Incident already handled (status={incident.status})"
 
@@ -286,7 +301,30 @@ def escalate_incident(incident_id, target_stage=None, force=False, custom_t1=Non
         previous_stage = incident.escalation_stage
         incident.escalation_stage = next_stage
         incident.status = Incident.Status.ESCALATED
-        incident.save(update_fields=['escalation_stage', 'status', 'updated_at'])
+
+        if next_stage == Incident.EscalationStage.SECONDARY_GUARDIAN:
+            incident.escalation_level = 2
+            incident.escalation_status = 'ESCALATED'
+            incident.response_deadline = now + timedelta(seconds=t2_timeout)
+        elif next_stage == Incident.EscalationStage.COMMUNITY_BROADCAST:
+            incident.escalation_level = 3
+            incident.escalation_status = 'COMPLETED'
+            incident.response_deadline = None
+
+        incident.save(update_fields=[
+            'escalation_stage', 'status', 'escalation_level',
+            'escalation_status', 'response_deadline', 'updated_at'
+        ])
+
+        # Record EscalationEvent for the transition
+        EscalationEvent.objects.create(
+            incident=incident,
+            level=incident.escalation_level,
+            stage=next_stage,
+            event_type=EscalationEvent.EventType.STAGE_ESCALATED,
+            response_deadline=incident.response_deadline,
+            notes=f"Escalated from {previous_stage} to {next_stage} upon timeout expiry."
+        )
 
         logger.info(f"Incident #{incident.id} escalated: {previous_stage} -> {next_stage} (status=ESCALATED)")
 
@@ -348,10 +386,42 @@ def escalate_incident(incident_id, target_stage=None, force=False, custom_t1=Non
                 recipient=resident,
                 incident=incident,
                 title=f"CRITICAL ESCALATION: Tier 3 (Security & Community Broadcast)",
-                body=f"SOS #{incident.id} unacknowledged after Tier 2. Full community emergency broadcast dispatched to security gate and volunteers.",
+                body=f"SOS #{incident.id} unacknowledged after Tier 2. Full community emergency broadcast dispatched to security gate, volunteers, and emergency contacts.",
                 channel="PUSH_AND_SMS"
             )
             dispatch_notification_jobs(n_res, resident, incident)
+
+            # Dispatch to Tier 3 Emergency Contacts
+            try:
+                from accounts.models import EmergencyContact
+                tier3_contacts = EmergencyContact.objects.filter(
+                    resident=resident,
+                    priority_tier='EMERGENCY'
+                )
+                for tc in tier3_contacts:
+                    t3_user = User.objects.filter(phone_number=tc.phone_number).first()
+                    if t3_user and t3_user.id not in notified_users:
+                        notified_users.add(t3_user.id)
+                        n_tc = NotificationRecord.objects.create(
+                            recipient=t3_user,
+                            incident=incident,
+                            title=f"EMERGENCY CONTACT ALERT (Tier 3): {resident.get_full_name() or resident.username}",
+                            body=f"SOS Incident #{incident.id} escalated to Emergency Contacts tier. Immediate attention needed for {resident.get_full_name()}.",
+                            channel="PUSH_AND_SMS"
+                        )
+                        dispatch_notification_jobs(n_tc, t3_user, incident)
+                        EscalationEvent.objects.create(
+                            incident=incident,
+                            level=3,
+                            stage=Incident.EscalationStage.COMMUNITY_BROADCAST,
+                            event_type=EscalationEvent.EventType.NOTIFICATION_SENT,
+                            target_name=tc.name,
+                            target_phone=tc.phone_number,
+                            target_user=t3_user,
+                            notes="Tier 3 Emergency Contact notification dispatched."
+                        )
+            except Exception as exc:
+                logger.error(f"Error dispatching Tier 3 emergency contacts notifications: {exc}", exc_info=True)
 
             # Dispatch to on-duty staff
             from accounts.models import StaffProfile
@@ -468,3 +538,92 @@ def check_and_escalate_open_incidents(custom_t1=None, custom_t2=None, return_det
     if return_details:
         return escalated_count, details
     return escalated_count
+
+
+
+def stop_incident_escalation(incident_id_or_instance, reason='RESOLVED', user=None, notes=None):
+    """
+    Terminates the guardian escalation workflow for an incident upon resolution or cancellation.
+    - Atomically acquires row-level lock (select_for_update) to prevent race conditions with concurrent background workers.
+    - Marks escalation_status as 'COMPLETED' (or 'CANCELLED' if cancelled).
+    - Clears response_deadline (sets to None) so all timers/deadlines are immediately cancelled.
+    - Creates an audit EscalationEvent recording that escalation was terminated due to incident resolution/closure.
+    - Emits a real-time SystemEvent (INCIDENT_UPDATED / INCIDENT_RESOLVED) so that connected clients
+      update their UI immediately via SSE/polling without requiring a manual reload.
+    - Preserves all historical EscalationEvent records intact for compliance and auditing.
+    """
+    now = timezone.now()
+    incident_id = incident_id_or_instance.id if hasattr(incident_id_or_instance, 'id') else incident_id_or_instance
+
+    with transaction.atomic():
+        incident = (
+            Incident.objects.select_for_update()
+            .select_related('society')
+            .filter(id=incident_id)
+            .first()
+        )
+        if not incident:
+            return False, "Incident not found"
+
+        is_cancel = str(reason).upper() in ['CANCELLED', 'CANCELED']
+        terminal_status = 'CANCELLED' if is_cancel else 'COMPLETED'
+        event_type = (
+            EscalationEvent.EventType.WORKFLOW_STOPPED_CANCELLED
+            if is_cancel
+            else EscalationEvent.EventType.WORKFLOW_STOPPED_RESOLVED
+        )
+
+        resolved_by = f" by {user.get_full_name() or user.username}" if user else ""
+        default_note = (
+            f"Incident cancelled{resolved_by}. Guardian escalation pipeline terminated."
+            if is_cancel
+            else f"Incident resolved{resolved_by}. Guardian escalation pipeline closed."
+        )
+
+        was_already_terminated = (
+            incident.escalation_status == terminal_status and incident.response_deadline is None
+        )
+
+        incident.escalation_status = terminal_status
+        incident.response_deadline = None
+
+        fields_to_update = ['escalation_status', 'response_deadline']
+        if is_cancel and incident.status != Incident.Status.CANCELLED:
+            incident.status = Incident.Status.CANCELLED
+            fields_to_update.extend(['status', 'updated_at'])
+        elif not is_cancel and incident.status != Incident.Status.RESOLVED:
+            incident.status = Incident.Status.RESOLVED
+            if not incident.resolved_at:
+                incident.resolved_at = now
+            fields_to_update.extend(['status', 'resolved_at', 'updated_at'])
+
+        incident.save(update_fields=fields_to_update)
+
+        if not was_already_terminated:
+            # Preserve existing audit history and record completion event
+            EscalationEvent.objects.create(
+                incident=incident,
+                level=incident.escalation_level,
+                stage=incident.escalation_stage,
+                event_type=event_type,
+                target_user=user,
+                notes=notes or default_note
+            )
+
+            # Emit real-time SystemEvent
+            SystemEvent.objects.create(
+                event_type=SystemEvent.EventType.INCIDENT_RESOLVED if incident.status == Incident.Status.RESOLVED else SystemEvent.EventType.INCIDENT_UPDATED,
+                society=incident.society,
+                incident=incident,
+                payload={
+                    'incident_id': incident.id,
+                    'status': incident.status,
+                    'escalation_status': incident.escalation_status,
+                    'escalation_stage': incident.escalation_stage,
+                    'response_deadline': None,
+                    'notes': notes or default_note,
+                    'timestamp': now.isoformat(),
+                }
+            )
+
+        return True, f"Escalation workflow stopped ({terminal_status})"

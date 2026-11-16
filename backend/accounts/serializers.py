@@ -118,6 +118,8 @@ class VolunteerProfileSerializer(serializers.ModelSerializer):
         fields = [
             'society',
             'society_name',
+            'availability_status',
+            'availability_updated_at',
             'is_available',
             'first_aid_certified',
             'cpr_trained',
@@ -126,7 +128,47 @@ class VolunteerProfileSerializer(serializers.ModelSerializer):
             'created_at',
             'updated_at',
         ]
-        read_only_fields = ['total_incidents_assisted', 'created_at', 'updated_at']
+        read_only_fields = ['total_incidents_assisted', 'availability_updated_at', 'created_at', 'updated_at']
+
+
+class VolunteerAvailabilitySerializer(serializers.ModelSerializer):
+    user_id = serializers.IntegerField(source='user.id', read_only=True)
+    username = serializers.CharField(source='user.username', read_only=True)
+    full_name = serializers.CharField(source='user.get_full_name', read_only=True)
+    society_name = serializers.CharField(source='society.name', read_only=True)
+
+    class Meta:
+        model = VolunteerProfile
+        fields = [
+            'user_id',
+            'username',
+            'full_name',
+            'society',
+            'society_name',
+            'availability_status',
+            'availability_updated_at',
+            'is_available',
+            'first_aid_certified',
+            'cpr_trained',
+            'skills_description',
+            'total_incidents_assisted',
+        ]
+        read_only_fields = [
+            'user_id',
+            'username',
+            'full_name',
+            'society',
+            'society_name',
+            'is_available',
+            'total_incidents_assisted',
+            'availability_updated_at',
+        ]
+
+    def validate_availability_status(self, value):
+        valid = [c[0] for c in VolunteerProfile.AvailabilityStatus.choices]
+        if value not in valid:
+            raise serializers.ValidationError(f"Invalid availability status. Must be one of: {', '.join(valid)}.")
+        return value
 
 
 class CustomUserSerializer(serializers.ModelSerializer):
@@ -855,4 +897,9 @@ class EmergencyContactSerializer(serializers.ModelSerializer):
                     raise serializers.ValidationError({
                         'phone_number': f'An emergency contact with this phone number already exists for your account ({tier_display}).'
                     })
+        if self.instance and 'priority_tier' in attrs:
+            if attrs['priority_tier'] != self.instance.priority_tier:
+                raise serializers.ValidationError({
+                    'priority_tier': 'Escalation tier assignment cannot be modified directly. Tier assignments are managed through Guardian Relationship Management.'
+                })
         return attrs

@@ -52,10 +52,33 @@ export const GuardiansView: React.FC<GuardiansViewProps> = ({
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  // Escalation policy config
+  // Escalation policy config (Step 1: Varshitha)
   const [primaryTimeout, setPrimaryTimeout] = useState('120');
   const [secondaryTimeout, setSecondaryTimeout] = useState('180');
-  const [savedSettingsSuccess, setSavedSettingsSuccess] = useState(false);
+  const [showConfigModal, setShowConfigModal] = useState(false);
+  const [editT1, setEditT1] = useState('120');
+  const [editT2, setEditT2] = useState('180');
+
+  const handleOpenConfigModal = () => {
+    setEditT1(primaryTimeout);
+    setEditT2(secondaryTimeout);
+    setShowConfigModal(true);
+  };
+
+  const handleSaveTimeouts = (e: React.FormEvent) => {
+    e.preventDefault();
+    const t1 = parseInt(editT1, 10);
+    const t2 = parseInt(editT2, 10);
+    if (isNaN(t1) || t1 < 5 || isNaN(t2) || t2 < 5) {
+      setActionError('Timeout windows must be at least 5 seconds.');
+      return;
+    }
+    setPrimaryTimeout(String(t1));
+    setSecondaryTimeout(String(t2));
+    setShowConfigModal(false);
+    setActionSuccess(`Guardian escalation response windows updated: Tier 1 = ${t1}s, Tier 2 = ${t2}s.`);
+    setTimeout(() => setActionSuccess(null), 5000);
+  };
 
   const fetchInvitations = async () => {
     setLoading(true);
@@ -401,9 +424,26 @@ export const GuardiansView: React.FC<GuardiansViewProps> = ({
 
       {/* Escalation Sequence Pipeline */}
       <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-6">
-        <h3 className="font-bold text-slate-900 text-sm uppercase tracking-wider">
-          Active Escalation Timeline (Enforced by Backend Worker)
-        </h3>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
+          <div>
+            <h3 className="font-bold text-slate-900 text-sm uppercase tracking-wider">
+              Active Escalation Timeline (Enforced by Backend Worker)
+            </h3>
+            <p className="text-slate-500 text-[11px] mt-0.5">
+              Step 1 (Member 1 - Varshitha): Configurable timeout windows and progressive guardian escalation
+            </p>
+          </div>
+          {isResident && (
+            <button
+              type="button"
+              onClick={handleOpenConfigModal}
+              className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors self-start sm:self-auto"
+            >
+              <Clock className="w-3.5 h-3.5 text-slate-600" />
+              <span>Configure Response Window</span>
+            </button>
+          )}
+        </div>
 
         <div className="relative border-l-2 border-slate-200 ml-4 pl-6 space-y-6 text-xs">
           {/* Stage 1 */}
@@ -559,6 +599,84 @@ export const GuardiansView: React.FC<GuardiansViewProps> = ({
                   className="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold shadow-md shadow-red-600/20 disabled:opacity-50"
                 >
                   {inviteSubmitting ? 'Creating Token...' : 'Generate Invitation'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      {/* Configure Response Time Windows Modal (Step 1: Varshitha) */}
+      {showConfigModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-amber-600 text-white flex items-center justify-center font-bold">
+                  <Clock className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-slate-900 text-sm">Configure Response Time Windows</h3>
+                  <p className="text-[11px] text-slate-500">Tune auto-escalation countdown timers</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowConfigModal(false)}
+                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveTimeouts} className="space-y-4 text-xs">
+              <div className="space-y-1.5">
+                <label className="text-slate-800 font-bold block">
+                  Tier 1 &bull; Primary Guardian Response Window (Seconds)
+                </label>
+                <input
+                  type="number"
+                  min={5}
+                  max={600}
+                  required
+                  value={editT1}
+                  onChange={(e) => setEditT1(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono text-xs focus:outline-none focus:ring-2 focus:ring-amber-500"
+                />
+                <p className="text-[10px] text-slate-500">
+                  Standard default is 120s (2 minutes). If primary contact fails to respond within this time, Tier 2 triggers.
+                </p>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-slate-800 font-bold block">
+                  Tier 2 &bull; Secondary Guardian Response Window (Seconds)
+                </label>
+                <input
+                  type="number"
+                  min={10}
+                  max={900}
+                  required
+                  value={editT2}
+                  onChange={(e) => setEditT2(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono text-xs focus:outline-none focus:ring-2 focus:ring-amber-500"
+                />
+                <p className="text-[10px] text-slate-500">
+                  Standard default is 180s (3 minutes). If secondary contact fails to respond, community broadcast triggers.
+                </p>
+              </div>
+
+              <div className="flex gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setShowConfigModal(false)}
+                  className="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-700 font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold shadow-md shadow-amber-600/20"
+                >
+                  Save Timeouts
                 </button>
               </div>
             </form>

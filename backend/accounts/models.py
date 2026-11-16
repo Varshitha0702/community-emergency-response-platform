@@ -238,6 +238,11 @@ class VolunteerProfile(models.Model):
     Community volunteer profile for verified residents assisting during local emergencies.
     Linked via OneToOneField to CustomUser.
     """
+    class AvailabilityStatus(models.TextChoices):
+        AVAILABLE = 'AVAILABLE', 'Available'
+        BUSY = 'BUSY', 'Busy'
+        UNAVAILABLE = 'UNAVAILABLE', 'Unavailable'
+
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -249,6 +254,17 @@ class VolunteerProfile(models.Model):
         on_delete=models.CASCADE,
         related_name='volunteers',
         db_index=True
+    )
+    availability_status = models.CharField(
+        max_length=20,
+        choices=AvailabilityStatus.choices,
+        default=AvailabilityStatus.AVAILABLE,
+        db_index=True,
+        help_text="Volunteer readiness status: AVAILABLE, BUSY, or UNAVAILABLE."
+    )
+    availability_updated_at = models.DateTimeField(
+        auto_now=True,
+        help_text="Timestamp when the volunteer last updated their availability."
     )
     is_available = models.BooleanField(
         default=True,
@@ -271,10 +287,51 @@ class VolunteerProfile(models.Model):
         verbose_name_plural = 'Volunteer Profiles'
         indexes = [
             models.Index(fields=['society', 'is_available']),
+            models.Index(fields=['society', 'availability_status']),
         ]
 
+    def save(self, *args, **kwargs):
+        # True two-way synchronization between availability_status and is_available
+        if self._state.adding:
+            if not self.is_available and self.availability_status == self.AvailabilityStatus.AVAILABLE:
+                self.availability_status = self.AvailabilityStatus.UNAVAILABLE
+            elif self.availability_status != self.AvailabilityStatus.AVAILABLE:
+                self.is_available = False
+            else:
+                self.is_available = True
+        else:
+            prev = VolunteerProfile.objects.filter(pk=self.pk).values(
+                'availability_status', 'is_available'
+            ).first()
+            if prev:
+                status_changed = self.availability_status != prev['availability_status']
+                bool_changed = self.is_available != prev['is_available']
+                if status_changed:
+                    self.is_available = self.availability_status == self.AvailabilityStatus.AVAILABLE
+                elif bool_changed:
+                    self.availability_status = (
+                        self.AvailabilityStatus.AVAILABLE
+                        if self.is_available
+                        else self.AvailabilityStatus.UNAVAILABLE
+                    )
+                else:
+                    self.is_available = self.availability_status == self.AvailabilityStatus.AVAILABLE
+            elif not self.is_available and self.availability_status == self.AvailabilityStatus.AVAILABLE:
+                self.availability_status = self.AvailabilityStatus.UNAVAILABLE
+            else:
+                self.is_available = self.availability_status == self.AvailabilityStatus.AVAILABLE
+
+        update_fields = kwargs.get('update_fields')
+        if update_fields is not None:
+            uf = set(update_fields)
+            if 'availability_status' in uf or 'is_available' in uf:
+                uf.update(['availability_status', 'is_available'])
+                kwargs['update_fields'] = list(uf)
+
+        super().save(*args, **kwargs)
+
     def __str__(self):
-        return f"Volunteer: {self.user.get_full_name() or self.user.username} ({self.society.name})"
+        return f"Volunteer: {self.user.get_full_name() or self.user.username} ({self.society.name}) - {self.availability_status}"
 
 
 class EmergencyContact(models.Model):
@@ -323,6 +380,8 @@ class EmergencyContact(models.Model):
 
     def verify(self, code_input):
         from django.utils import timezone
+        if not self.verification_code:
+            return False, "No active verification code. Please request a new code."
         if self.verification_attempts >= 3:
             return False, "Maximum verification attempts exceeded. Please request a new code."
         self.verification_attempts += 1

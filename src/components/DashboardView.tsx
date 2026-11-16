@@ -34,6 +34,7 @@ import {
   NotificationItem,
   CommunityAssistanceRequest,
   CommunityHelpCategory,
+  VolunteerAvailability,
 } from '../types/api';
 import { apiService } from '../services/api';
 import { emergencyAlarm } from '../services/audio';
@@ -84,7 +85,28 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   // Volunteer / Responder Action State
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [isVolunteerAvailable, setIsVolunteerAvailable] = useState(true);
+  const [volunteerAvailability, setVolunteerAvailability] = useState<VolunteerAvailability | null>(null);
+
+  useEffect(() => {
+    if (currentUser?.primary_role === 'VOLUNTEER') {
+      apiService.getVolunteerAvailability().then((data) => {
+        if (data) setVolunteerAvailability(data);
+      });
+    }
+  }, [currentUser]);
+
+  const handleUpdateVolunteerAvailability = async (status: 'AVAILABLE' | 'BUSY' | 'UNAVAILABLE') => {
+    setActionError(null);
+    setActionMessage(null);
+    const res = await apiService.updateVolunteerAvailability(status);
+    if (res.success && res.data) {
+      setVolunteerAvailability(res.data);
+      setActionMessage(`Volunteer availability updated to ${status}.`);
+      if (onRefreshData) onRefreshData();
+    } else {
+      setActionError(res.error || 'Failed to update availability.');
+    }
+  };
 
   // Escalation Countdown Simulation for Guardian View (120s timer)
   const [escalationSeconds, setEscalationSeconds] = useState(84);
@@ -467,7 +489,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <div>
                 <div className="flex items-center justify-between mb-3">
                   <div>
-                    <h4 className="font-bold text-slate-900 text-sm">Emergency Guardian Readiness</h4>
+                    <h3 className="font-bold text-slate-900 text-sm">Emergency Guardian Readiness</h3>
                     <p className="text-xs text-slate-500">
                       Caregivers alerted during your SOS activation ({currentUser.flat_number || 'Palm Meadows'})
                     </p>
@@ -748,12 +770,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       )}
 
       {/* ========================================================= */}
-      {/* D. VOLUNTEER DASHBOARD: NEARBY REQUESTS & FIRST AID */}
+      {/* D. VOLUNTEER DASHBOARD: COMMUNITY INCIDENTS & FIRST AID */}
       {/* ========================================================= */}
       {currentUser.primary_role === 'VOLUNTEER' && (
         <div className="space-y-5">
-          <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+          <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
               <div>
                 <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-100 px-2.5 py-0.5 rounded-full">
                   Community First Responder Network
@@ -762,32 +784,140 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   {currentUser.first_name} {currentUser.last_name}
                 </h3>
                 <p className="text-xs text-slate-500">
-                  {currentUser.volunteer_profile?.skills_description || 'Volunteer Responder &bull; Rapid Assistance'}
+                  {currentUser.volunteer_profile?.skills_description || 'Certified Volunteer Responder &bull; Rapid On-Scene Assistance'}
                 </p>
               </div>
 
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setIsVolunteerAvailable(!isVolunteerAvailable)}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors ${
-                    isVolunteerAvailable
-                      ? 'bg-emerald-600 text-white'
-                      : 'bg-slate-200 text-slate-700'
-                  }`}
-                >
-                  {isVolunteerAvailable ? 'Status: Available for Calls' : 'Status: Off Duty'}
-                </button>
+              {/* Live Volunteer Availability Selector */}
+              <div className="bg-slate-50 border border-slate-200 p-2 rounded-2xl flex flex-col gap-1.5 self-start">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-slate-800">Response Readiness:</span>
+                  {volunteerAvailability?.availability_updated_at && (
+                    <span className="text-[9px] font-mono text-slate-400">
+                      {new Date(volunteerAvailability.availability_updated_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handleUpdateVolunteerAvailability('AVAILABLE')}
+                    className={`px-2.5 py-1 rounded-xl text-[11px] font-bold transition-all ${
+                      volunteerAvailability?.availability_status === 'AVAILABLE'
+                        ? 'bg-emerald-600 text-white shadow-xs ring-2 ring-emerald-300'
+                        : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-200'
+                    }`}
+                  >
+                    AVAILABLE
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleUpdateVolunteerAvailability('BUSY')}
+                    className={`px-2.5 py-1 rounded-xl text-[11px] font-bold transition-all ${
+                      volunteerAvailability?.availability_status === 'BUSY'
+                        ? 'bg-amber-600 text-white shadow-xs ring-2 ring-amber-300'
+                        : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-200'
+                    }`}
+                  >
+                    BUSY
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleUpdateVolunteerAvailability('UNAVAILABLE')}
+                    className={`px-2.5 py-1 rounded-xl text-[11px] font-bold transition-all ${
+                      volunteerAvailability?.availability_status === 'UNAVAILABLE'
+                        ? 'bg-slate-800 text-white shadow-xs ring-2 ring-slate-400'
+                        : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-200'
+                    }`}
+                  >
+                    OFF DUTY
+                  </button>
+                </div>
               </div>
             </div>
 
-            {/* Volunteer Community Requests List */}
+            {/* Live Community Emergency SOS Incidents Queue for Volunteers */}
             <div>
+              <div className="flex items-center justify-between mb-2">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-red-600 flex items-center gap-1.5">
+                  <ShieldAlert className="w-4 h-4 text-red-600" />
+                  <span>Open Community SOS Incidents ({activeIncidents.length})</span>
+                </h4>
+                <span className="text-[11px] text-slate-400">Real-time emergency dispatch</span>
+              </div>
+
+              {activeIncidents.length === 0 ? (
+                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-slate-500 text-xs text-center">
+                  All community emergency incidents covered. No active resident SOS alerts awaiting response.
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {activeIncidents.map((inc) => (
+                    <div
+                      key={inc.id}
+                      className="p-4 rounded-xl bg-red-50/70 border border-red-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs"
+                    >
+                      <div>
+                        <div className="flex items-center gap-2 mb-1">
+                          <span className="font-bold text-slate-900 text-sm">
+                            Incident #{inc.id} &bull; {inc.category_display}
+                          </span>
+                          <span className="text-[10px] font-bold bg-red-600 text-white px-2 py-0.5 rounded uppercase">
+                            {inc.status_display}
+                          </span>
+                          <span className="text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200 px-2 py-0.5 rounded">
+                            {inc.stage_display || inc.escalation_stage}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-700">
+                          Resident: <strong>{inc.resident_name}</strong> &bull; Unit: <strong>{inc.flat_display}</strong> &bull; Phone: {inc.resident_phone}
+                        </p>
+                        {inc.message && (
+                          <p className="text-xs text-slate-600 italic mt-0.5">&ldquo;{inc.message}&rdquo;</p>
+                        )}
+                        {inc.responder_name ? (
+                          <p className="text-xs text-emerald-700 font-semibold mt-0.5">
+                            Assigned Responder: {inc.responder_name} ({inc.responder_role})
+                          </p>
+                        ) : (
+                          <p className="text-xs text-amber-700 font-semibold mt-0.5">
+                            Awaiting volunteer responder acceptance
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        {!inc.assigned_responder_id && (
+                          <button
+                            type="button"
+                            onClick={() => handleAcknowledgeIncident(inc.id)}
+                            className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-sm"
+                          >
+                            Accept &amp; Respond
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => onSelectIncident(inc)}
+                          className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-white font-semibold text-xs rounded-xl"
+                        >
+                          View Details
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Volunteer Neighbor Community Requests List */}
+            <div className="pt-2 border-t border-slate-100">
               <div className="flex items-center justify-between mb-2">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
                   <HeartHandshake className="w-4 h-4 text-blue-600" />
                   <span>Neighbor Community Requests ({openCommunityRequests.length})</span>
                 </h4>
-                <span className="text-[11px] text-slate-400">First responder queue</span>
+                <span className="text-[11px] text-slate-400">Non-emergency neighbor chores &amp; assistance</span>
               </div>
 
               {openCommunityRequests.length === 0 ? (
@@ -894,10 +1024,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       {currentUser.primary_role === 'RESIDENT' && openCommunityRequests.length > 0 && (
         <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-3">
           <div className="flex items-center justify-between">
-            <h4 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+            <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
               <HeartHandshake className="w-4 h-4 text-blue-600" />
               <span>Active Community Assistance Requests ({openCommunityRequests.length})</span>
-            </h4>
+            </h3>
             <span className="text-xs text-blue-600 font-semibold">Community Network</span>
           </div>
 

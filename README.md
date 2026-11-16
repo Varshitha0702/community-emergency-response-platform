@@ -190,8 +190,21 @@ Contributions and improvements can be proposed through GitHub.
 4. Commit the changes with a clear commit message.
 5. Open a pull request for review, if permitted by the repository workflow.
 
-## Project Status
+## Project Status & Milestone Division
 
-The Community Emergency Response Platform is under development. Frontend, backend, database, authentication, and API components are being developed and integrated. Refer to the current source code and verified test results for the status of individual features.
+The platform has completed **Milestone 1, Milestone 2, and Milestone 3** with comprehensive test coverage and documentation:
+- **Milestone 2 Report:** [`milestone2_completion_report.md`](file:///c:/Users/Anand%20Wadekar/Desktop/community_emergency_response_platform/milestone2_completion_report.md)
+- **Milestone 3 Unified Report:** [`milestone3_completion_report.md`](file:///c:/Users/Anand%20Wadekar/Desktop/community_emergency_response_platform/milestone3_completion_report.md)
+
+### Milestone 3 Task Division Documentation:
+- **Member 1 – Varshitha (Steps 1 & 2):** [`MEMBER1_STEP1_2.md`](file:///c:/Users/Anand%20Wadekar/Desktop/community_emergency_response_platform/MEMBER1_STEP1_2.md)
+  - *Step 1: Guardian Escalation Workflow* (Primary guardian notification, configurable response window, secondary guardian escalation, emergency contacts escalation).
+  - *Step 2: Community Assistance Management* (Volunteer availability status, incident acceptance workflow, responder assignment, 5-stage assistance tracking).
+- **Member 2 – Anand (Steps 3 & 4):** [`MEMBER2_STEP3_4.md`](file:///c:/Users/Anand%20Wadekar/Desktop/community_emergency_response_platform/MEMBER2_STEP3_4.md)
+  - *Step 3: Emergency Chat Module* (Real-time emergency chat, incident discussion thread, send/receive messages, audio chime, quick presets).
+  - *Step 4: Contact Directory & Response Updates* (3-tier emergency directory, response updates feed, communication history audit log, printable safety card).
+- **Member 3 – Pujitha (Steps 5 & 6):** [`MEMBER3_STEP5_6.md`](file:///c:/Users/Anand%20Wadekar/Desktop/community_emergency_response_platform/MEMBER3_STEP5_6.md)
+  - *Step 5: Incident Lifecycle Management* (Open -> Active Response -> Escalated -> Resolved -> Closed, incident details, evidence upload/download).
+  - *Step 6: Closure Documentation* (Resolution details, closure notes, immutable incident history, final closure guard).
 
 No license has been specified in this README. Add a license only after the project owner or internship team confirms which license applies to the repository.
