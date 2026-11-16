@@ -1,210 +1,255 @@
-# Development-of-a-Web-Based-Community-Emergency-Response-Platf-with-Net-Assis-using-Mob-App-OCT-2026
+# Community Emergency Response Platform with Network Assistance
 
-# Community Emergency Response Platform
+A web-based emergency response platform designed to help residents report emergencies, notify guardians, coordinate community volunteers, and manage incidents from creation to closure. The platform also provides Progressive Web App (PWA) capabilities for improved accessibility and offline access to supported application features.
 
-A web-based platform developed as part of the **Infosys Springboard Virtual Internship** to support community safety and emergency response. The project brings together user management, authentication, society management, and API-based communication to help provide a foundation for coordinated emergency services.
+## Project Overview
 
-## Table of Contents
+The Community Emergency Response Platform provides a centralized system for emergency communication and coordination.
 
-- [Overview](#overview)
-- [Features](#features)
-- [Technology Stack](#technology-stack)
-- [System Architecture](#system-architecture)
-- [Prerequisites](#prerequisites)
-- [Installation and Setup](#installation-and-setup)
-- [Running the Application](#running-the-application)
-- [API Documentation](#api-documentation)
-- [Security](#security)
-- [Contributing](#contributing)
-- [Project Status](#project-status)
-- [License](#license)
+Residents can raise SOS alerts, create emergency incidents, notify emergency contacts, request community assistance, communicate through incident-based chat, and track emergency responses until resolution.
 
-## Overview
+## Project Objectives
 
-The platform is designed to support community-based emergency management by providing user authentication, community and residential information management, and communication between frontend and backend services.
-
-The application uses a web frontend, a Django backend, REST APIs, and a PostgreSQL database.
-
-## Features
-
-- User registration and authentication
-- Role-based access control
-- Society management
-- Block and flat management
-- Resident mapping
-- Emergency contact management
-- REST API development and integration
-- Backend validation and database integration
-
-Feature availability may vary according to the current implementation status.
+- Provide a simple emergency reporting system.
+- Enable SOS alerts and emergency notifications.
+- Support automatic guardian escalation.
+- Connect residents with available community volunteers.
+- Provide incident-based communication and response updates.
+- Maintain incident history and closure records.
+- Improve accessibility through Progressive Web App functionality.
 
 ## Technology Stack
 
-| Component | Technology |
+| Layer | Technologies |
 |---|---|
-| Frontend | React, TypeScript, Vite |
-| Backend | Python, Django |
-| API Framework | Django REST Framework |
-| Database | PostgreSQL |
-| API Documentation | Swagger / OpenAPI |
-| Version Control | Git and GitHub |
+| Frontend | React, JavaScript, HTML, CSS |
+| Backend | Python, Django, Django REST Framework |
+| Database | PostgreSQL, SQLite (development configuration) |
+| Authentication | Role-based authentication |
+| PWA | Service Workers, Web App Manifest, Cache API |
+| Tools | Git, GitHub, VS Code, Postman |
 
-## System Architecture
+## Project Milestones
 
-The application follows a frontend-backend architecture:
+All three development milestones have been implemented.
 
-1. Users interact with the frontend.
-2. The frontend sends requests to backend REST APIs.
-3. The backend validates requests and applies authentication and permission checks.
-4. The backend interacts with the database when required.
-5. The API returns responses to the frontend.
+### Milestone 1 – Core Platform Development
 
-## Prerequisites
+- User authentication and role-based access.
+- Resident, guardian, volunteer, and administrator workflows.
+- Resident dashboard.
+- SOS emergency reporting.
+- Incident creation and management.
+- Backend API and database integration.
 
-Install the following software before setting up the project:
+### Milestone 2 – SOS Alert and Emergency Notification Management
 
-- Python
-- Node.js and npm
-- PostgreSQL
-- Git
+- SOS alert creation and management.
+- Emergency contact and guardian notification workflows.
+- Notification delivery status tracking.
+- Retry handling for failed notifications.
+- Role-based access to emergency information.
+- Emergency response coordination.
 
-Verify the installations:
+### Milestone 3 – Advanced Emergency Response and PWA Implementation
 
-```bash
-python --version
-node -v
-npm -v
-git --version
+Milestone 3 introduces advanced emergency coordination, communication, incident lifecycle management, and PWA functionality.
+
+#### 1. Guardian Escalation Workflow
+
+- Primary guardian notification.
+- Configurable guardian response window.
+- Escalation to secondary guardians when there is no response.
+- Emergency contact escalation.
+- Guardian response tracking.
+
+#### 2. Community Assistance Management
+
+- Volunteer availability management.
+- Community assistance requests.
+- Incident acceptance by volunteers.
+- Responder assignment and coordination.
+- Five-stage assistance tracking.
+
+#### 3. Emergency Chat Module
+
+- Incident-based communication.
+- Message exchange between relevant users.
+- Audio notification support.
+- Quick message presets.
+- Communication linked to emergency incidents.
+
+#### 4. Contact Directory and Response Updates
+
+- Emergency contact directory.
+- Emergency response updates.
+- Communication history.
+- Printable emergency safety card.
+- Centralized access to important emergency contact information.
+
+#### 5. Incident Lifecycle Management
+
+- Structured incident lifecycle tracking.
+- Five incident stages:
+  - Open
+  - Active Response
+  - Escalated
+  - Resolved
+  - Closed
+- Incident details and evidence management.
+- Response progress tracking.
+
+#### 6. Closure Documentation
+
+- Incident resolution details.
+- Closure notes.
+- Incident history maintenance.
+- Final closure validation.
+- Emergency resolution records.
+
+#### 7. Progressive Web App (PWA)
+
+- Service worker registration.
+- Application shell caching.
+- Offline access to supported application features.
+- Cached incident and notification data.
+- Offline SOS restrictions with emergency service guidance.
+- PWA installation support.
+- Standalone application experience.
+- Application update notification.
+
+## Project Structure
+
+```text
+community_emergency_response_platform/
+│
+├── backend/
+│   ├── manage.py
+│   ├── requirements.txt
+│   └── ...
+│
+├── frontend/
+│   ├── src/
+│   ├── public/
+│   └── ...
+│
+├── Milestone_3_Documentation/
+│   └── ...
+│
+├── milestone2_completion_report.md
+├── milestone3_completion_report.md
+└── README.md
 ```
 
-## Installation and Setup
+*The structure above highlights the main project components. Individual application files and folders are omitted for readability.*
 
-### 1. Clone the Repository
+## Running the Project Locally
 
-Replace the repository URL below with the URL of this repository.
+### Backend Setup
 
-```bash
-git clone <repository-url>
-cd community_emergency_response_platform
-```
-
-### 2. Configure the Backend
-
-Navigate to the backend directory:
+1. Navigate to the backend directory:
 
 ```bash
 cd backend
 ```
 
-Create a Python virtual environment:
+2. Create a virtual environment:
 
 ```bash
 python -m venv venv
 ```
 
-Activate it on Windows:
+3. Activate it in Windows PowerShell:
 
-```bash
-venv\Scripts\activate
+```powershell
+.\venv\Scripts\Activate.ps1
 ```
 
-Install the backend dependencies if `requirements.txt` is present:
+4. Install dependencies:
 
 ```bash
 pip install -r requirements.txt
 ```
 
-Configure the required environment variables and PostgreSQL connection settings according to the project's configuration. Create or configure the database before running migrations.
+5. Configure the required environment variables using the provided example configuration.
 
-Apply database migrations:
+6. Apply database migrations:
 
 ```bash
 python manage.py migrate
 ```
 
-### 3. Configure the Frontend
-
-Open a separate terminal in the frontend directory containing `package.json`.
-
-Install the dependencies:
-
-```bash
-npm install
-```
-
-Configure any required frontend environment variables using the project's environment template, if available.
-
-## Running the Application
-
-### Start the Backend
-
-From the backend directory, with the virtual environment activated:
+7. Start the backend server:
 
 ```bash
 python manage.py runserver
 ```
 
-Default backend URL:
+### Frontend Setup
 
-`http://127.0.0.1:8000/`
+1. Open another terminal and navigate to the frontend directory:
 
-### Start the Frontend
+```bash
+cd frontend
+```
 
-From the frontend directory:
+2. Install dependencies:
+
+```bash
+npm install
+```
+
+3. Start the development server:
 
 ```bash
 npm run dev
 ```
 
-Open the URL displayed in the terminal. Vite commonly uses:
+Open the frontend URL displayed in the terminal.
 
-`http://localhost:5173/`
+*Database credentials, environment variables, and external service configurations must be supplied for the local environment. Do not commit actual secrets or credentials.*
 
-Keep both development servers running while testing features that require communication between the frontend and backend.
+## Testing and Validation
 
-## API Documentation
+The application has undergone functional and integration checks during development.
 
-If Swagger/OpenAPI documentation is enabled in the current backend configuration, access it at:
+Validation areas include:
 
-`http://127.0.0.1:8000/api/docs/`
+- User authentication and role-based access.
+- SOS incident creation and management.
+- Guardian notification and escalation workflows.
+- Volunteer availability and assistance tracking.
+- Incident-based chat and response updates.
+- Incident lifecycle and closure documentation.
+- PWA installation and service worker functionality.
+- Offline application shell and cached data access.
+- Offline SOS handling and emergency guidance.
+- Frontend and backend integration.
 
-Use the documentation to inspect available endpoints, request methods, parameters, and response formats.
+## Documentation
 
-The available endpoints depend on the current implementation.
+Project documentation and milestone reports are maintained in the repository.
 
-## Security
+- [Milestone 2 Completion Report](milestone2_completion_report.md)
+- [Milestone 3 Completion Report](milestone3_completion_report.md)
+- [Milestone 3 Documentation Folder](Milestone_3_Documentation/)
 
-- Do not commit `.env.local` or other files containing private credentials.
-- Keep database passwords, private keys, and secret tokens out of source control.
-- Use environment templates with placeholder values when documenting configuration.
-- Configure database access, authentication, authorization, and API permissions appropriately.
-- Do not expose real user information in screenshots or test examples.
+## Future Scope
 
-## Contributing
+- Integration with production-ready emergency notification providers.
+- Deployment to a production environment.
+- Improved location-based emergency responder coordination.
+- Additional reliability, security, and performance enhancements.
+- Further mobile application integration.
 
-Contributions and improvements can be proposed through GitHub.
+## Internship Information
 
-1. Fork the repository or create a branch, following the repository's access permissions.
-2. Make changes relevant to the project.
-3. Test the changes before submitting them.
-4. Commit the changes with a clear commit message.
-5. Open a pull request for review, if permitted by the repository workflow.
+**Program:** Infosys Springboard Virtual Internship – 2026
 
-## Project Status & Milestone Division
+**Project:** Web-Based Community Emergency Response Platform with Network Assistance using Mobile App
 
-The platform has completed **Milestone 1, Milestone 2, and Milestone 3** with comprehensive test coverage and documentation:
-- **Milestone 2 Report:** [`milestone2_completion_report.md`](file:///c:/Users/Anand%20Wadekar/Desktop/community_emergency_response_platform/milestone2_completion_report.md)
-- **Milestone 3 Unified Report:** [`milestone3_completion_report.md`](file:///c:/Users/Anand%20Wadekar/Desktop/community_emergency_response_platform/milestone3_completion_report.md)
+**Project Status:** Milestones 1, 2, and 3 completed.
 
-### Milestone 3 Task Division Documentation:
-- **Member 1 – Varshitha (Steps 1 & 2):** [`MEMBER1_STEP1_2.md`](file:///c:/Users/Anand%20Wadekar/Desktop/community_emergency_response_platform/MEMBER1_STEP1_2.md)
-  - *Step 1: Guardian Escalation Workflow* (Primary guardian notification, configurable response window, secondary guardian escalation, emergency contacts escalation).
-  - *Step 2: Community Assistance Management* (Volunteer availability status, incident acceptance workflow, responder assignment, 5-stage assistance tracking).
-- **Member 2 – Anand (Steps 3 & 4):** [`MEMBER2_STEP3_4.md`](file:///c:/Users/Anand%20Wadekar/Desktop/community_emergency_response_platform/MEMBER2_STEP3_4.md)
-  - *Step 3: Emergency Chat Module* (Real-time emergency chat, incident discussion thread, send/receive messages, audio chime, quick presets).
-  - *Step 4: Contact Directory & Response Updates* (3-tier emergency directory, response updates feed, communication history audit log, printable safety card).
-- **Member 3 – Pujitha (Steps 5 & 6):** [`MEMBER3_STEP5_6.md`](file:///c:/Users/Anand%20Wadekar/Desktop/community_emergency_response_platform/MEMBER3_STEP5_6.md)
-  - *Step 5: Incident Lifecycle Management* (Open -> Active Response -> Escalated -> Resolved -> Closed, incident details, evidence upload/download).
-  - *Step 6: Closure Documentation* (Resolution details, closure notes, immutable incident history, final closure guard).
+---
 
-No license has been specified in this README. Add a license only after the project owner or internship team confirms which license applies to the repository.
+**Developed as part of the Infosys Springboard Virtual Internship – 2026.**
