@@ -12,3 +12,4 @@ pytest-django>=4.8.0
 
 gunicorn>=23.0.0
 whitenoise>=6.9.0
+dj-database-url>=2.2.0

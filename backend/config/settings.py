@@ -9,13 +9,14 @@ Follows Django 5.0+ standards with PostgreSQL, DRF, Celery, and CORS.
 from pathlib import Path
 import os
 import sys
+from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 # Load environment variables from .env
 try:
     from dotenv import load_dotenv
-    load_dotenv(BASE_DIR / '.env', override=True)
+    load_dotenv(BASE_DIR / '.env', override=False)
 except ImportError:
     pass
 
@@ -95,6 +96,7 @@ WSGI_APPLICATION = 'config.wsgi.application'
 ASGI_APPLICATION = 'config.asgi.application'
 
 # Database Configuration
+_env_database_url = os.getenv('DATABASE_URL')
 _env_use_sqlite = os.getenv('USE_SQLITE')
 _env_db_engine = os.getenv('DB_ENGINE')
 DB_CONN_MAX_AGE = int(os.getenv('DB_CONN_MAX_AGE', '600'))
@@ -102,50 +104,67 @@ DB_CONN_MAX_AGE = int(os.getenv('DB_CONN_MAX_AGE', '600'))
 RUNNING_TESTS = 'test' in sys.argv
 
 if RUNNING_TESTS:
-    USE_SQLITE = True
-elif _env_use_sqlite is not None:
-    USE_SQLITE = _env_use_sqlite.strip().lower() in ('true', '1', 't', 'yes')
-elif _env_db_engine is not None:
-    USE_SQLITE = 'sqlite3' in _env_db_engine.lower()
-else:
-    USE_SQLITE = True
-
-if USE_SQLITE:
+    # 1. Automated tests always use local isolated SQLite
     DB_ENGINE = 'django.db.backends.sqlite3'
-    DB_NAME = str(BASE_DIR / 'db.sqlite3')
-    DB_USER = ''
-    DB_PASSWORD = ''
-    DB_HOST = ''
-    DB_PORT = ''
-
     DATABASES = {
         'default': {
             'ENGINE': DB_ENGINE,
             'NAME': BASE_DIR / 'db.sqlite3',
         }
     }
-
-else:
+elif _env_database_url:
+    # 2. Production or cloud environment configured via DATABASE_URL (e.g. Render / Neon PostgreSQL)
+    import dj_database_url
+    DATABASES = {
+        'default': dj_database_url.config(
+            default=_env_database_url,
+            conn_max_age=DB_CONN_MAX_AGE,
+            conn_health_checks=True,
+            ssl_require=True,
+        )
+    }
+    # Enforce SSL options and connection timeouts for PostgreSQL / Neon
+    db_engine = DATABASES['default'].get('ENGINE', '')
+    if 'postgresql' in db_engine:
+        DATABASES['default'].setdefault('OPTIONS', {})['sslmode'] = 'require'
+        DATABASES['default']['OPTIONS'].setdefault('connect_timeout', 10)
+    DB_ENGINE = DATABASES['default'].get('ENGINE', '')
+elif (_env_use_sqlite is not None and _env_use_sqlite.strip().lower() in ('false', '0', 'no')) or (_env_db_engine and 'postgresql' in _env_db_engine.lower()):
+    # 3. Environment-variable-based PostgreSQL for local or custom dev containers
+    db_password = os.getenv('DB_PASSWORD')
+    if not db_password:
+        raise ImproperlyConfigured(
+            "DB_PASSWORD environment variable is required when PostgreSQL configuration is selected."
+        )
     DB_ENGINE = _env_db_engine or 'django.db.backends.postgresql'
-    DB_NAME = os.getenv('DB_NAME', 'community_emergency_db')
-    DB_USER = os.getenv('DB_USER', 'emergency_admin')
-    DB_PASSWORD = os.getenv('DB_PASSWORD', 'emergency_secure_password_2026')
-    DB_HOST = os.getenv('DB_HOST', 'localhost')
-    DB_PORT = os.getenv('DB_PORT', '5432')
-
     DATABASES = {
         'default': {
             'ENGINE': DB_ENGINE,
-            'NAME': DB_NAME,
-            'USER': DB_USER,
-            'PASSWORD': DB_PASSWORD,
-            'HOST': DB_HOST,
-            'PORT': DB_PORT,
+            'NAME': os.getenv('DB_NAME', 'community_emergency_db'),
+            'USER': os.getenv('DB_USER', 'emergency_admin'),
+            'PASSWORD': db_password,
+            'HOST': os.getenv('DB_HOST', 'localhost'),
+            'PORT': os.getenv('DB_PORT', '5432'),
             'CONN_MAX_AGE': DB_CONN_MAX_AGE,
             'OPTIONS': {
                 'connect_timeout': 10,
                 'sslmode': 'require',
             } if 'postgresql' in DB_ENGINE else {},
+        }
+    }
+elif not DEBUG:
+    # 4. In production (DEBUG=False), do NOT silently fall back to SQLite if DATABASE_URL is missing
+    raise ImproperlyConfigured(
+        "DATABASE_URL environment variable is required in production (DEBUG=False). "
+        "Please configure DATABASE_URL with your PostgreSQL/Neon connection string."
+    )
+else:
+    # 5. Local development fallback when no production database is configured (DEBUG=True)
+    DB_ENGINE = 'django.db.backends.sqlite3'
+    DATABASES = {
+        'default': {
+            'ENGINE': DB_ENGINE,
+            'NAME': BASE_DIR / 'db.sqlite3',
         }
     }
 
