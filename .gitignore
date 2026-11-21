@@ -68,3 +68,11 @@ coverage/
 backend/media/
 
 tools/node/
+
+# Monorepo structure ignores
+!.env.local.example
+!frontend/.env.local.example
+frontend/node_modules/
+frontend/dist/
+backend/venv/
+backend/db.sqlite3

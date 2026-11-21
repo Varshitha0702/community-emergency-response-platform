@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, it, expect } from './test_harness';
 import { EscalationStage, EscalationEvent, Incident } from '../src/types/api';
 
@@ -124,8 +126,6 @@ describe('Guardian Escalation Workflow (Milestone 3 - Member 1: Varshitha)', () 
   });
 
   it('validates guardian contact card editing in Emergency Contacts directory and OTP verification lifecycle', () => {
-    const fs = require('fs');
-    const path = require('path');
     const contactsViewSrc = fs.readFileSync(
       path.join(process.cwd(), 'src/components/ContactsView.tsx'),
       'utf-8'

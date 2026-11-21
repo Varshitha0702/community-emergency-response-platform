@@ -5,7 +5,9 @@ Write-Host "[DEV RUNNER] Initializing Community Emergency Response Platform on W
 
 # Find Python executable (prefer venv if available, else system python)
 $pythonCmd = "python"
-if (Test-Path "c:\infosys_springboard\emergency-sos-platform\backend\venv\Scripts\python.exe") {
+if (Test-Path "backend\venv\Scripts\python.exe") {
+    $pythonCmd = "backend\venv\Scripts\python.exe"
+} elseif (Test-Path "c:\infosys_springboard\emergency-sos-platform\backend\venv\Scripts\python.exe") {
     $pythonCmd = "c:\infosys_springboard\emergency-sos-platform\backend\venv\Scripts\python.exe"
 }
 
@@ -17,9 +19,15 @@ $djangoJob = Start-Process -FilePath $pythonCmd -ArgumentList "backend/manage.py
 
 try {
     Write-Host "[DEV RUNNER] Starting Vite frontend server on http://localhost:5173..." -ForegroundColor Green
+    if (Test-Path "frontend") {
+        Push-Location frontend
+    }
     npx vite --port=5173 --host=127.0.0.1
 }
 finally {
+    if (Test-Path "frontend") {
+        Pop-Location -ErrorAction SilentlyContinue
+    }
     if ($djangoJob -and !$djangoJob.HasExited) {
         Write-Host "`n[DEV RUNNER] Stopping Django backend..." -ForegroundColor Yellow
         Stop-Process -Id $djangoJob.Id -Force -ErrorAction SilentlyContinue

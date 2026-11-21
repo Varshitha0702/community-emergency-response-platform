@@ -92,7 +92,10 @@ process.on('exit', () => {
 });
 
 // Start Vite dev server directly via node
-const viteJs = path.join(__dirname, 'node_modules', 'vite', 'bin', 'vite.js');
+const frontendDir = path.join(__dirname, 'frontend');
+const viteJs = fs.existsSync(path.join(frontendDir, 'node_modules', 'vite', 'bin', 'vite.js'))
+  ? path.join(frontendDir, 'node_modules', 'vite', 'bin', 'vite.js')
+  : path.join(__dirname, 'node_modules', 'vite', 'bin', 'vite.js');
 const viteArgs = process.argv.slice(2);
 if (viteArgs.length === 0) {
   viteArgs.push('--port=5173', '--host=127.0.0.1');
@@ -101,6 +104,7 @@ if (viteArgs.length === 0) {
 console.log('[DEV RUNNER] Starting Vite dev server on http://localhost:5173...');
 const viteProcess = spawn(process.execPath, [viteJs, ...viteArgs], {
   stdio: 'inherit',
+  cwd: fs.existsSync(frontendDir) ? frontendDir : __dirname,
   env: process.env,
 });
 

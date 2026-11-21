@@ -6,10 +6,12 @@ import {defineConfig, loadEnv} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(({ mode }) => {
-  const rootEnv = loadEnv(mode, process.cwd(), '');
-  const frontendDir = path.resolve(process.cwd(), 'frontend');
-  const frontendEnv = fs.existsSync(frontendDir) ? loadEnv(mode, frontendDir, '') : {};
-  const mergedEnv = { ...frontendEnv, ...rootEnv };
+  const currentDir = import.meta.dirname || process.cwd();
+  const parentDir = path.resolve(currentDir, '..');
+  const dirEnv = loadEnv(mode, currentDir, '');
+  const parentEnv = loadEnv(mode, parentDir, '');
+  const cwdEnv = loadEnv(mode, process.cwd(), '');
+  const mergedEnv = { ...parentEnv, ...cwdEnv, ...dirEnv };
   return {
     plugins: [
       react(),

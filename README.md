@@ -230,9 +230,12 @@ Validation areas include:
 
 Project documentation and milestone reports are maintained in the repository.
 
-- [Milestone 2 Completion Report](milestone2_completion_report.md)
-- [Milestone 3 Completion Report](milestone3_completion_report.md)
-- [Milestone 3 Documentation Folder](Milestone_3_Documentation/)
+- [Milestone 2 Completion Report](docs/milestone2_completion_report.md)
+- [Milestone 3 Completion Report](docs/milestone3_completion_report.md)
+- [Milestone 3 Documentation Folder](docs/Milestone_3_Documentation/)
+- [Architecture Guide](docs/ARCHITECTURE.md)
+- [Setup Guide](docs/SETUP_GUIDE.md)
+- [Postman API Collection](tools/postman/postman_collection.json)
 
 ## Future Scope
 

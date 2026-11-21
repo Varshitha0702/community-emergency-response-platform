@@ -1,3 +1,5 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import { describe, it, expect } from './test_harness';
 import { AssistanceStatus, IncidentAssignment, AssistanceActivity } from '../src/types/api';
 
@@ -104,8 +106,6 @@ describe('Community Assistance Management (Milestone 3)', () => {
   });
 
   it('includes society SOS incidents in Community Assistance filter counts for responders and avoids scrollIntoView polling jumps', () => {
-    const fs = require('fs');
-    const path = require('path');
     const communityViewSrc = fs.readFileSync(
       path.join(process.cwd(), 'src/components/CommunityRequestView.tsx'),
       'utf-8'

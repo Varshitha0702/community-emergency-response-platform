@@ -7,6 +7,11 @@ import sys
 PORT = 5173
 
 class DevServerHandler(http.server.SimpleHTTPRequestHandler):
+    def __init__(self, *args, **kwargs):
+        frontend_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'frontend')
+        directory = frontend_dir if os.path.exists(frontend_dir) else None
+        super().__init__(*args, directory=directory, **kwargs)
+
     def do_GET(self):
         # Route root requests to app.html
         if self.path == '/' or self.path == '/index.html':

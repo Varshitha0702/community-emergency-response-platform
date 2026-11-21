@@ -18,4 +18,4 @@ trap "kill -9 $DJANGO_PID 2>/dev/null || true" EXIT INT TERM
 
 # Start Vite dev server on 3000
 echo "[DEV RUNNER] Starting Vite on 0.0.0.0:3000..."
-exec vite --port=3000 --host=0.0.0.0
+cd frontend && exec vite --port=3000 --host=0.0.0.0
