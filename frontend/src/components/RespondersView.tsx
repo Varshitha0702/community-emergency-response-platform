@@ -199,22 +199,22 @@ export const RespondersView: React.FC<RespondersViewProps> = ({ currentUser, onI
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold text-slate-900">Community Responders &amp; Security Desk</h2>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <h2 className="text-xl font-bold text-slate-900 dark:text-white">Community Responders &amp; Security Desk</h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
             Verified network of on-site security guards and neighbor first responders for{' '}
-            <strong>{currentUser.society_name || 'Palm Meadows Estates'}</strong>.
+            <strong className="text-slate-700 dark:text-slate-300">{currentUser.society_name || 'Palm Meadows Estates'}</strong>.
           </p>
         </div>
 
         {/* Volunteer Availability Status Selector (Milestone 3) */}
         {isVolunteer && (
-          <div className="bg-slate-50 border border-slate-200 p-3 rounded-2xl flex flex-col gap-2 self-start">
+          <div className="bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 p-3 rounded-2xl flex flex-col gap-2 self-start">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-bold text-slate-800">Volunteer Availability:</span>
+              <span className="text-xs font-bold text-slate-800 dark:text-slate-200">Volunteer Availability:</span>
               {volunteerAvailability?.availability_updated_at && (
-                <span className="text-[10px] font-mono text-slate-400">
+                <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500">
                   Updated: {new Date(volunteerAvailability.availability_updated_at).toLocaleTimeString()}
                 </span>
               )}
@@ -223,10 +223,10 @@ export const RespondersView: React.FC<RespondersViewProps> = ({ currentUser, onI
               <button
                 type="button"
                 onClick={() => handleUpdateAvailability('AVAILABLE')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                   volunteerAvailability?.availability_status === 'AVAILABLE'
-                    ? 'bg-emerald-600 text-white shadow-sm ring-2 ring-emerald-300'
-                    : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-200'
+                    ? 'bg-emerald-600 text-white shadow-sm ring-2 ring-emerald-300 dark:ring-emerald-800'
+                    : 'bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
                 }`}
               >
                 AVAILABLE
@@ -234,10 +234,10 @@ export const RespondersView: React.FC<RespondersViewProps> = ({ currentUser, onI
               <button
                 type="button"
                 onClick={() => handleUpdateAvailability('BUSY')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                   volunteerAvailability?.availability_status === 'BUSY'
-                    ? 'bg-amber-600 text-white shadow-sm ring-2 ring-amber-300'
-                    : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-200'
+                    ? 'bg-amber-600 text-white shadow-sm ring-2 ring-amber-300 dark:ring-amber-800'
+                    : 'bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
                 }`}
               >
                 BUSY
@@ -245,10 +245,10 @@ export const RespondersView: React.FC<RespondersViewProps> = ({ currentUser, onI
               <button
                 type="button"
                 onClick={() => handleUpdateAvailability('UNAVAILABLE')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                   volunteerAvailability?.availability_status === 'UNAVAILABLE'
-                    ? 'bg-slate-800 text-white shadow-sm ring-2 ring-slate-400'
-                    : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-200'
+                    ? 'bg-slate-800 dark:bg-slate-700 text-white shadow-sm ring-2 ring-slate-400 dark:ring-slate-600'
+                    : 'bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
                 }`}
               >
                 UNAVAILABLE
@@ -259,12 +259,12 @@ export const RespondersView: React.FC<RespondersViewProps> = ({ currentUser, onI
 
         {/* Security Staff Duty Toggle */}
         {currentUser.primary_role === 'SECURITY_STAFF' && (
-          <div className="bg-slate-50 border border-slate-200 p-2.5 rounded-xl flex items-center gap-3 self-start">
-            <span className="text-xs font-bold text-slate-700">Security Guard Duty:</span>
+          <div className="bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 p-2.5 rounded-xl flex items-center gap-3 self-start">
+            <span className="text-xs font-bold text-slate-700 dark:text-slate-300">Security Guard Duty:</span>
             <button
               onClick={() => setIsOnDuty(!isOnDuty)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-                isOnDuty ? 'bg-emerald-600 text-white shadow-sm' : 'bg-slate-200 text-slate-600'
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                isOnDuty ? 'bg-emerald-600 text-white shadow-sm' : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
               }`}
             >
               {isOnDuty ? 'ON DUTY' : 'OFF DUTY'}
@@ -278,21 +278,21 @@ export const RespondersView: React.FC<RespondersViewProps> = ({ currentUser, onI
         <div
           className={`p-4 rounded-xl border text-xs font-semibold flex items-center justify-between ${
             feedbackMessage.type === 'success'
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-              : 'bg-red-50 border-red-200 text-red-800'
+              ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300'
+              : 'bg-red-50 dark:bg-red-950/60 border-red-200 dark:border-red-900/60 text-red-800 dark:text-red-300'
           }`}
         >
           <div className="flex items-center gap-2">
             {feedbackMessage.type === 'success' ? (
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
             ) : (
-              <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+              <AlertCircle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />
             )}
             <span>{feedbackMessage.text}</span>
           </div>
           <button
             onClick={() => setFeedbackMessage(null)}
-            className="text-slate-500 hover:text-slate-700 text-sm font-bold"
+            className="text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 text-sm font-bold cursor-pointer"
           >
             &times;
           </button>
@@ -415,11 +415,11 @@ export const RespondersView: React.FC<RespondersViewProps> = ({ currentUser, onI
 
       {/* Open Community SOS Incidents Section - Awaiting Responder Acceptance */}
       {isResponder && (
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-4">
           <div className="flex items-center justify-between flex-wrap gap-2">
             <div className="flex items-center gap-2">
-              <AlertTriangle className="w-5 h-5 text-red-600" />
-              <h3 className="font-bold text-slate-900 text-sm uppercase tracking-wider">
+              <AlertTriangle className="w-5 h-5 text-red-600 dark:text-red-400" />
+              <h3 className="font-bold text-slate-900 dark:text-white text-sm uppercase tracking-wider">
                 Open Community Emergency Incidents Awaiting Responders
               </h3>
             </div>
@@ -429,7 +429,7 @@ export const RespondersView: React.FC<RespondersViewProps> = ({ currentUser, onI
                 else loadAvailableIncidents();
               }}
               disabled={loadingIncidents}
-              className="text-xs font-semibold text-blue-600 hover:text-blue-800 flex items-center gap-1"
+              className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 flex items-center gap-1 cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loadingIncidents ? 'animate-spin' : ''}`} />
               <span>Refresh</span>
@@ -437,10 +437,10 @@ export const RespondersView: React.FC<RespondersViewProps> = ({ currentUser, onI
           </div>
 
           {availableIncidents.length === 0 ? (
-            <div className="p-6 text-center border border-dashed border-slate-200 rounded-xl bg-slate-50">
+            <div className="p-6 text-center border border-dashed border-slate-200 dark:border-slate-800 rounded-xl bg-slate-50 dark:bg-slate-800/50">
               <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto mb-2" />
-              <p className="text-xs font-bold text-slate-700">All Community Incidents Covered</p>
-              <p className="text-[11px] text-slate-500 mt-0.5">
+              <p className="text-xs font-bold text-slate-700 dark:text-slate-300">All Community Incidents Covered</p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                 No active SOS alerts currently awaiting responder acceptance in your society.
               </p>
             </div>
@@ -449,22 +449,22 @@ export const RespondersView: React.FC<RespondersViewProps> = ({ currentUser, onI
               {availableIncidents.map((inc) => (
                 <div
                   key={inc.id}
-                  className="p-4 rounded-xl border border-red-200 bg-red-50/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  className="p-4 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50/30 dark:bg-red-950/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                 >
                   <div>
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className="font-bold text-slate-900 text-sm">#{inc.id} &bull; {inc.category_display}</span>
+                    <div className="flex items-center gap-2 mb-1 flex-wrap">
+                      <span className="font-bold text-slate-900 dark:text-white text-sm">#{inc.id} &bull; {inc.category_display}</span>
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-600 text-white uppercase">
                         {inc.status_display}
                       </span>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
                         {inc.stage_display || inc.escalation_stage}
                       </span>
                     </div>
-                    <p className="text-xs text-slate-800 font-medium mb-1">{inc.message}</p>
-                    <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-600 font-mono">
-                      <span>Resident: <strong>{inc.resident_name}</strong></span>
-                      <span>Flat: <strong>{inc.flat_display}</strong></span>
+                    <p className="text-xs text-slate-800 dark:text-slate-200 font-medium mb-1">{inc.message}</p>
+                    <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-600 dark:text-slate-400 font-mono">
+                      <span>Resident: <strong className="text-slate-800 dark:text-slate-200">{inc.resident_name}</strong></span>
+                      <span>Flat: <strong className="text-slate-800 dark:text-slate-200">{inc.flat_display}</strong></span>
                       <span>Phone: {inc.resident_phone}</span>
                       {inc.latitude && <span>GPS: {inc.latitude}, {inc.longitude}</span>}
                     </div>
@@ -474,7 +474,7 @@ export const RespondersView: React.FC<RespondersViewProps> = ({ currentUser, onI
                     type="button"
                     onClick={() => handleAcceptIncident(inc.id)}
                     disabled={acceptingId === inc.id}
-                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm shrink-0"
+                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm shrink-0 cursor-pointer"
                   >
                     <UserCheck className="w-3.5 h-3.5" />
                     <span>{acceptingId === inc.id ? 'Accepting...' : 'Accept & Respond'}</span>
@@ -489,15 +489,15 @@ export const RespondersView: React.FC<RespondersViewProps> = ({ currentUser, onI
       {/* Grid: On-duty Security Guards & Certified Volunteers */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Security Personnel Section */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Shield className="w-5 h-5 text-blue-600" />
-              <h3 className="font-bold text-slate-900 text-sm uppercase tracking-wider">
+              <Shield className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+              <h3 className="font-bold text-slate-900 dark:text-white text-sm uppercase tracking-wider">
                 Society Security Personnel (24/7)
               </h3>
             </div>
-            <span className="text-xs font-mono font-bold text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-full">
+            <span className="text-xs font-mono font-bold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 px-2.5 py-0.5 rounded-full border border-blue-200 dark:border-blue-900/50">
               Radio Channel 4
             </span>
           </div>
@@ -507,31 +507,31 @@ export const RespondersView: React.FC<RespondersViewProps> = ({ currentUser, onI
               <div
                 key={guard.id}
                 className={`p-4 rounded-xl border text-xs space-y-2 ${
-                  guard.isOnDuty ? 'border-slate-200 bg-slate-50/50' : 'border-slate-100 bg-slate-50/20 opacity-60'
+                  guard.isOnDuty ? 'border-slate-200 dark:border-slate-700/80 bg-slate-50/60 dark:bg-slate-800/60' : 'border-slate-200 dark:border-slate-800 bg-slate-50/20 dark:bg-slate-900/40 opacity-60'
                 }`}
               >
                 <div className="flex items-start justify-between">
                   <div>
-                    <h4 className="font-bold text-slate-900 text-sm">{guard.name}</h4>
-                    <p className="text-slate-500 font-medium">
+                    <h4 className="font-bold text-slate-900 dark:text-white text-sm">{guard.name}</h4>
+                    <p className="text-slate-500 dark:text-slate-400 font-medium">
                       {guard.role} &bull; {guard.employeeId}
                     </p>
                   </div>
                   <span
                     className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase ${
                       guard.isOnDuty
-                        ? 'bg-emerald-100 text-emerald-800'
-                        : 'bg-slate-200 text-slate-600'
+                        ? 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                        : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
                     }`}
                   >
                     {guard.isOnDuty ? 'On Duty' : 'Off Duty'}
                   </span>
                 </div>
 
-                <div className="flex flex-wrap gap-x-4 gap-y-1 text-slate-600 font-mono text-[11px]">
+                <div className="flex flex-wrap gap-x-4 gap-y-1 text-slate-600 dark:text-slate-400 font-mono text-[11px]">
                   <span>Post: {guard.gate}</span>
                   <span>Shift: {guard.shift}</span>
-                  <span className="text-blue-700 font-bold">{guard.phone}</span>
+                  <span className="text-blue-700 dark:text-blue-400 font-bold">{guard.phone}</span>
                 </div>
               </div>
             ))}
@@ -539,15 +539,15 @@ export const RespondersView: React.FC<RespondersViewProps> = ({ currentUser, onI
         </div>
 
         {/* Certified Community Volunteers Section */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <HeartHandshake className="w-5 h-5 text-red-600" />
-              <h3 className="font-bold text-slate-900 text-sm uppercase tracking-wider">
+              <HeartHandshake className="w-5 h-5 text-red-600 dark:text-red-400" />
+              <h3 className="font-bold text-slate-900 dark:text-white text-sm uppercase tracking-wider">
                 Verified Resident Volunteers
               </h3>
             </div>
-            <span className="text-xs font-mono font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full">
+            <span className="text-xs font-mono font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-900/50">
               Neighbor Care Network
             </span>
           </div>
@@ -557,44 +557,44 @@ export const RespondersView: React.FC<RespondersViewProps> = ({ currentUser, onI
               <div
                 key={vol.id}
                 className={`p-4 rounded-xl border text-xs space-y-2 ${
-                  vol.isAvailable ? 'border-slate-200 bg-slate-50/50' : 'border-slate-100 bg-slate-50/20 opacity-60'
+                  vol.isAvailable ? 'border-slate-200 dark:border-slate-700/80 bg-slate-50/60 dark:bg-slate-800/60' : 'border-slate-200 dark:border-slate-800 bg-slate-50/20 dark:bg-slate-900/40 opacity-60'
                 }`}
               >
                 <div className="flex items-start justify-between">
                   <div>
-                    <h4 className="font-bold text-slate-900 text-sm flex items-center gap-1.5">
+                    <h4 className="font-bold text-slate-900 dark:text-white text-sm flex items-center gap-1.5">
                       <span>{vol.name}</span>
                       <span title="Verified by Society">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-blue-600" />
+                        <CheckCircle2 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
                       </span>
                     </h4>
-                    <p className="text-slate-600 font-medium">{vol.qualifications}</p>
+                    <p className="text-slate-600 dark:text-slate-300 font-medium">{vol.qualifications}</p>
                   </div>
                   <span
                     className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase ${
                       vol.isAvailable
-                        ? 'bg-emerald-100 text-emerald-800'
-                        : 'bg-slate-200 text-slate-600'
+                        ? 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                        : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
                     }`}
                   >
                     {vol.isAvailable ? 'Available' : 'Away'}
                   </span>
                 </div>
 
-                <p className="text-slate-500 text-[11px] font-mono">
-                  Unit: <strong>{vol.flat}</strong> &bull; Assisted: {vol.incidentsAssisted} emergencies
+                <p className="text-slate-500 dark:text-slate-400 text-[11px] font-mono">
+                  Unit: <strong className="text-slate-700 dark:text-slate-200">{vol.flat}</strong> &bull; Assisted: {vol.incidentsAssisted} emergencies
                 </p>
 
-                <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px]">
-                  <span className="text-blue-700 font-mono font-bold">{vol.phone}</span>
+                <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px]">
+                  <span className="text-blue-700 dark:text-blue-400 font-mono font-bold">{vol.phone}</span>
                   <div className="flex gap-1.5">
                     {vol.firstAid && (
-                      <span className="bg-red-50 text-red-700 border border-red-200 px-1.5 py-0.5 rounded font-bold text-[10px]">
+                      <span className="bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-900/60 px-1.5 py-0.5 rounded font-bold text-[10px]">
                         First Aid
                       </span>
                     )}
                     {vol.cprCertified && (
-                      <span className="bg-purple-50 text-purple-700 border border-purple-200 px-1.5 py-0.5 rounded font-bold text-[10px]">
+                      <span className="bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-900/60 px-1.5 py-0.5 rounded font-bold text-[10px]">
                         CPR
                       </span>
                     )}

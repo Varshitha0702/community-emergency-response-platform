@@ -166,6 +166,7 @@ export interface ContactCommunicationRecord {
 
 export interface Incident {
   id: number;
+  society?: number | null;
   sos_alert_id?: string;
   resident_name: string;
   resident_phone: string;

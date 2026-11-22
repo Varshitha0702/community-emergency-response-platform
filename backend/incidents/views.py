@@ -28,7 +28,9 @@ from .models import (
     IncidentAssignment,
     AssistanceActivity,
 )
-from accounts.permissions import IsIncidentResponder
+from django.contrib.auth import get_user_model
+from accounts.models import CustomUser, VolunteerProfile
+from accounts.permissions import IsIncidentResponder, IsSocietyAdmin
 from .serializers import (
     SOSAlertSerializer,
     IncidentSerializer,
@@ -682,6 +684,207 @@ class IncidentViewSet(viewsets.ModelViewSet):
         Alias for responder acknowledgment and incident acceptance.
         """
         return self.acknowledge(request, pk=pk)
+
+    @action(detail=True, methods=['post'], url_path='assign', permission_classes=[permissions.IsAuthenticated, IsSocietyAdmin])
+    def assign(self, request, pk=None):
+        """
+        Endpoint: POST /api/v1/incidents/{id}/assign/
+        Allows authorized society admins and platform admins to assign an incident to an available volunteer.
+        Enforces:
+        - Incident existence and valid status (cannot assign resolved/closed incidents).
+        - Exclusive single active assignment (rejects if already assigned).
+        - Volunteer existence, active status, and registered VOLUNTEER profile.
+        - Volunteer readiness (is_available=True and availability_status != BUSY/UNAVAILABLE).
+        - Society boundary isolation for both volunteer and society admin.
+        - Atomic concurrency locking via select_for_update().
+        """
+        user = request.user
+        volunteer_id = request.data.get('volunteer_id')
+
+        if not volunteer_id:
+            return Response(
+                {'error': 'volunteer_id is required in the request body.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        User = get_user_model()
+        volunteer = User.objects.filter(pk=volunteer_id).first()
+        if not volunteer:
+            return Response(
+                {'error': 'Volunteer not found.'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        if not volunteer.is_active:
+            return Response(
+                {'error': f'Selected volunteer {volunteer.username} is inactive.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        volunteer_profile = getattr(volunteer, 'volunteer_profile', None)
+        if volunteer.primary_role != CustomUser.Role.VOLUNTEER or not volunteer_profile:
+            return Response(
+                {'error': f'Selected user {volunteer.username} is not registered as a volunteer.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        if not volunteer_profile.is_available or volunteer_profile.availability_status in [
+            VolunteerProfile.AvailabilityStatus.BUSY,
+            VolunteerProfile.AvailabilityStatus.UNAVAILABLE,
+        ]:
+            return Response(
+                {'error': f'Volunteer {volunteer.get_full_name() or volunteer.username} is currently unavailable.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        with transaction.atomic():
+            incident = Incident.objects.select_for_update().filter(pk=pk).first()
+            if not incident:
+                return Response(
+                    {'error': 'Incident not found.'},
+                    status=status.HTTP_404_NOT_FOUND
+                )
+
+            # Society Admin boundary check: Society admins can only manage incidents in their own society
+            if user.primary_role == CustomUser.Role.SOCIETY_ADMIN and not (user.is_staff or user.is_superuser):
+                admin_society = None
+                if hasattr(user, 'staff_profile') and user.staff_profile and user.staff_profile.society:
+                    admin_society = user.staff_profile.society
+                elif hasattr(user, 'resident_profile') and user.resident_profile and user.resident_profile.society:
+                    admin_society = user.resident_profile.society
+                if admin_society and incident.society and incident.society != admin_society:
+                    return Response(
+                        {'error': 'Society administrators can only assign incidents within their own society.'},
+                        status=status.HTTP_403_FORBIDDEN
+                    )
+
+            # Volunteer society match check
+            if incident.society and volunteer_profile.society and incident.society != volunteer_profile.society:
+                return Response(
+                    {'error': 'Selected volunteer does not belong to the society where this incident occurred.'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            # Check if incident is resolved or cancelled
+            if incident.status in [Incident.Status.RESOLVED, Incident.Status.CANCELLED]:
+                return Response(
+                    {'error': f'Cannot assign a {incident.get_status_display().lower()} incident.'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            # Check if incident is closed in closure tracking
+            if hasattr(incident, 'closure') and incident.closure.is_final:
+                return Response(
+                    {'error': 'Cannot assign a closed incident.'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            # Check if incident already has an active assignment
+            if incident.assigned_responder is not None:
+                return Response(
+                    {
+                        'error': (
+                            f'Incident #{incident.id} already has an active assignment to '
+                            f'{incident.assigned_responder.get_full_name() or incident.assigned_responder.username}.'
+                        )
+                    },
+                    status=status.HTTP_409_CONFLICT
+                )
+
+            now = timezone.now()
+            incident.status = Incident.Status.ACTIVE_RESPONSE
+            incident.assigned_responder = volunteer
+            incident.responder_role = volunteer.primary_role
+            if not incident.acknowledged_at:
+                incident.acknowledged_at = now
+            incident.current_assistance_status = AssistanceActivity.ProgressStatus.ACCEPTED
+            incident._lc_actor = user
+            incident.save(update_fields=[
+                'status', 'assigned_responder', 'responder_role',
+                'acknowledged_at', 'current_assistance_status', 'updated_at'
+            ])
+
+            # Record formal assignment
+            assignment, created = IncidentAssignment.objects.get_or_create(
+                incident=incident,
+                responder=volunteer,
+                defaults={
+                    'responder_role': volunteer.primary_role,
+                    'status': IncidentAssignment.AssignmentStatus.ACCEPTED,
+                    'accepted_at': now,
+                    'notes': f"Assigned to volunteer {volunteer.get_full_name() or volunteer.username} by administrator {user.get_full_name() or user.username}."
+                }
+            )
+            if not created and assignment.status != IncidentAssignment.AssignmentStatus.ACCEPTED:
+                assignment.status = IncidentAssignment.AssignmentStatus.ACCEPTED
+                assignment.accepted_at = now
+                assignment.save(update_fields=['status', 'accepted_at'])
+
+            # Record initial assistance progress activity
+            AssistanceActivity.objects.create(
+                incident=incident,
+                assignment=assignment,
+                responder=volunteer,
+                status=AssistanceActivity.ProgressStatus.ACCEPTED,
+                notes=f"Administrator {user.get_full_name() or user.username} assigned incident to volunteer {volunteer.get_full_name() or volunteer.username}."
+            )
+
+            IncidentDiscussion.objects.create(
+                incident=incident,
+                author=user,
+                message=f"Administrator {user.get_full_name() or user.username} assigned incident to volunteer {volunteer.get_full_name() or volunteer.username}."
+            )
+
+            # Mark any delivery jobs for this responder as ACKNOWLEDGED
+            NotificationDeliveryJob.objects.filter(
+                incident=incident,
+                recipient=volunteer
+            ).update(
+                status=NotificationDeliveryJob.DeliveryStatus.ACKNOWLEDGED,
+                acknowledged_at=now
+            )
+
+            # Create notification record for the volunteer
+            try:
+                NotificationRecord.objects.create(
+                    recipient=volunteer,
+                    incident=incident,
+                    title=f"Incident #{incident.id} Assigned to You",
+                    body=f"Administrator {user.get_full_name() or user.username} assigned you to respond to incident #{incident.id}.",
+                    channel="PUSH_AND_SMS"
+                )
+            except Exception as exc:
+                logger.error(f"Error creating assignment notification: {exc}", exc_info=True)
+
+            # Emit real-time SystemEvent
+            SystemEvent.objects.create(
+                event_type=SystemEvent.EventType.INCIDENT_ACKNOWLEDGED,
+                society=incident.society,
+                incident=incident,
+                payload={
+                    'incident_id': incident.id,
+                    'responder_id': volunteer.id,
+                    'responder_name': volunteer.get_full_name() or volunteer.username,
+                    'responder_role': volunteer.primary_role,
+                    'assigned_by_id': user.id,
+                    'assigned_by_name': user.get_full_name() or user.username,
+                    'status': incident.status,
+                    'assistance_status': incident.current_assistance_status,
+                    'acknowledged_at': incident.acknowledged_at.isoformat() if incident.acknowledged_at else now.isoformat(),
+                }
+            )
+
+        incident_data = IncidentSerializer(incident).data
+        return Response({
+            'message': f"Incident #{incident.id} successfully assigned to volunteer {volunteer.get_full_name() or volunteer.username}.",
+            'incident': incident_data,
+            'assignment': IncidentAssignmentSerializer(assignment).data,
+            'id': incident.id,
+            'status': incident.status,
+            'assigned_responder': volunteer.id,
+            'assigned_responder_id': volunteer.id,
+            'responder_name': volunteer.get_full_name() or volunteer.username,
+        }, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=['post'], url_path='reject', permission_classes=[permissions.IsAuthenticated, IsIncidentResponder])
     def reject(self, request, pk=None):

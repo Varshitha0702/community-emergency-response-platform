@@ -806,6 +806,107 @@ class SecurityStaffRegistrationSerializer(serializers.ModelSerializer):
         return CustomUserSerializer(instance, context=self.context).data
 
 
+class SocietyAdminRegistrationSerializer(serializers.ModelSerializer):
+    """
+    Dedicated registration serializer for provisioning Society Administrators.
+    Strictly restricted to authorized PLATFORM_ADMIN users, Django staff, or superusers.
+    Enforces SOCIETY_ADMIN primary role and provisions StaffProfile with SOCIETY_ADMIN role.
+    """
+    username = serializers.CharField(required=True)
+    email = serializers.EmailField(required=True)
+    phone_number = serializers.CharField(required=True, max_length=30)
+    password = serializers.CharField(write_only=True, min_length=8)
+    first_name = serializers.CharField(required=False, allow_blank=True, default='')
+    last_name = serializers.CharField(required=False, allow_blank=True, default='')
+    society_id = serializers.IntegerField(required=True, write_only=True)
+    employee_id = serializers.CharField(required=False, allow_blank=True, default='', max_length=50, write_only=True)
+
+    class Meta:
+        model = User
+        fields = [
+            'username',
+            'email',
+            'password',
+            'first_name',
+            'last_name',
+            'phone_number',
+            'society_id',
+            'employee_id',
+        ]
+
+    def validate_username(self, value):
+        cleaned = value.strip()
+        if not cleaned:
+            raise serializers.ValidationError("Username is required.")
+        if User.objects.filter(username__iexact=cleaned).exists():
+            raise serializers.ValidationError("An account with this username already exists.")
+        return cleaned
+
+    def validate_email(self, value):
+        cleaned = value.strip().lower()
+        if not cleaned:
+            raise serializers.ValidationError("A valid email address is required.")
+        if User.objects.filter(email__iexact=cleaned).exists():
+            raise serializers.ValidationError("An account with this email address already exists.")
+        return cleaned
+
+    def validate_phone_number(self, value):
+        cleaned = re.sub(r'[\s\-]', '', value.strip())
+        if not re.match(r'^\+?1?\d{9,15}$', cleaned):
+            raise serializers.ValidationError("Phone number must be formatted as '+999999999'. Up to 15 digits allowed.")
+        if User.objects.filter(phone_number=cleaned).exists():
+            raise serializers.ValidationError("An account with this phone number already exists.")
+        return cleaned
+
+    def validate_password(self, value):
+        from django.contrib.auth.password_validation import validate_password
+        validate_password(value)
+        return value
+
+    def validate(self, attrs):
+        from societies.models import Society
+        society_id = attrs.get('society_id')
+        if not society_id:
+            raise serializers.ValidationError({
+                "society_id": "A residential society must be selected for society administrator provisioning."
+            })
+        society = Society.objects.filter(id=society_id, is_active=True).first()
+        if not society:
+            raise serializers.ValidationError({
+                "society_id": "The specified residential society was not found or is inactive."
+            })
+        attrs['resolved_society'] = society
+        return attrs
+
+    def create(self, validated_data):
+        society = validated_data.pop('resolved_society')
+        validated_data.pop('society_id', None)
+        password = validated_data.pop('password')
+        emp_id = validated_data.pop('employee_id', '').strip()
+        if not emp_id:
+            emp_id = f"ADM-{society.registration_code}-{validated_data['username']}"
+
+        with transaction.atomic():
+            user = User(**validated_data)
+            user.primary_role = User.Role.SOCIETY_ADMIN
+            user.is_phone_verified = True
+            user.set_password(password)
+            user.save()
+
+            StaffProfile.objects.create(
+                user=user,
+                society=society,
+                staff_role=StaffProfile.StaffRole.SOCIETY_ADMIN,
+                employee_id=emp_id,
+                shift_type=StaffProfile.ShiftType.GENERAL,
+                is_on_duty=True,
+            )
+
+            return user
+
+    def to_representation(self, instance):
+        return CustomUserSerializer(instance, context=self.context).data
+
 
 class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
     """

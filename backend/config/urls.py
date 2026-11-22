@@ -21,8 +21,9 @@ urlpatterns = [
     path('api/v1/auth/', include('accounts.urls')),
     path('api/auth/', include('accounts.urls')),
 
-    # Societies, Blocks, Towers & Flats Hierarchy
+    # Societies, Blocks, Towers & Flats Hierarchy (supports both api/v1/ and api/ routing)
     path('api/v1/', include('societies.urls')),
+    path('api/', include('societies.urls')),
 
     # SOS Alerting, Incidents & Notifications
     # SOS Alerting, Incidents & Notifications (supports both api/v1/ and api/ routing)

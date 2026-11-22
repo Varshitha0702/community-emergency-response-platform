@@ -31,7 +31,7 @@ import {
   ResponseUpdateItem,
 } from '../types/api';
 
-// In browser, relative URL '' routes through Vite's dev proxy straight to Django on 8001
+// In browser, relative URL '' routes through Vite's dev proxy straight to Django on 8000
 const DEFAULT_API_BASE =
   (typeof window !== 'undefined' && (window as unknown as { __CUSTOM_API_BASE__?: string }).__CUSTOM_API_BASE__) ||
   (import.meta.env.VITE_API_BASE_URL as string) ||
@@ -579,13 +579,29 @@ class EmergencyApiService {
 
   // --- Societies & Hierarchy ---
   public async getSocieties(): Promise<Society[]> {
+    let res: Response;
     try {
-      const res = await fetch(`${this.baseUrl}/api/v1/societies/`);
-      if (res.ok) {
-        const data = await res.json();
-        return Array.isArray(data) ? data : data.results || [];
+      res = await fetch(`${this.baseUrl}/api/v1/societies/`);
+      if (!res.ok && res.status === 404) {
+        res = await fetch(`${this.baseUrl}/api/societies/`);
       }
-    } catch {}
+    } catch (err: unknown) {
+      console.warn('[CERP API] Network error fetching societies:', err);
+      throw new Error('Unable to connect to residential societies backend. Please verify server is running on port 8000.');
+    }
+
+    if (!res.ok) {
+      console.warn(`[CERP API] Failed to fetch societies: HTTP ${res.status}`);
+      throw new Error(`Failed to load societies from server (HTTP ${res.status}).`);
+    }
+
+    const data = await res.json();
+    if (Array.isArray(data)) {
+      return data;
+    }
+    if (data && Array.isArray(data.results)) {
+      return data.results;
+    }
     return [];
   }
 
@@ -858,6 +874,43 @@ class EmergencyApiService {
     }
   }
 
+  // --- MANAGEMENT-AUTHORIZED SOCIETY ADMIN PROVISIONING ---
+  public async registerSocietyAdmin(payload: {
+    username: string;
+    email: string;
+    password: string;
+    phone_number: string;
+    society_id: number;
+    first_name?: string;
+    last_name?: string;
+    employee_id?: string;
+  }): Promise<{
+    success: boolean;
+    admin?: User;
+    error?: string;
+  }> {
+    try {
+      const res = await fetch(`${this.baseUrl}/api/v1/auth/society-admin-register/`, {
+        method: 'POST',
+        headers: this.getAuthHeaders(),
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 201) {
+        return { success: true, admin: data };
+      }
+      const errorMsg =
+        typeof data === 'object'
+          ? Object.entries(data)
+              .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : v}`)
+              .join('; ')
+          : 'Failed to provision society administrator.';
+      return { success: false, error: errorMsg || `HTTP ${res.status}` };
+    } catch {
+      return { success: false, error: 'Network error connecting to management auth service.' };
+    }
+  }
+
   // --- ONE-TAP EMERGENCY SOS TRIGGER ---
   public async triggerOneTapSOS(payload?: SOSPayload): Promise<{
     success: boolean;
@@ -1000,6 +1053,41 @@ class EmergencyApiService {
       return { success: false, error: data.error || data.detail || 'This incident was already accepted by another responder.' };
     } catch (err: unknown) {
       return { success: false, error: 'Network error accepting incident.' };
+    }
+  }
+
+  public async assignIncident(
+    incidentId: number,
+    volunteerId: number
+  ): Promise<{ success: boolean; incident?: Incident; message?: string; error?: string }> {
+    if (this.isThrottled()) {
+      return { success: false, error: this.getThrottleMessage() || `Action throttled. Retry in ${this.getThrottleRemainingSeconds()}s.` };
+    }
+    try {
+      const res = await fetch(`${this.baseUrl}/api/v1/incidents/${incidentId}/assign/`, {
+        method: 'POST',
+        headers: this.getAuthHeaders(),
+        body: JSON.stringify({ volunteer_id: volunteerId }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 429) {
+        const msg = this.handleThrottleResponse(res, data.detail || data.error);
+        return { success: false, error: msg };
+      }
+      if (res.ok) {
+        return {
+          success: true,
+          incident: data.incident || data,
+          message: data.message || `Incident #${incidentId} successfully assigned.`,
+        };
+      }
+      return {
+        success: false,
+        error: data.error || data.detail || `Failed to assign incident (HTTP ${res.status}).`,
+      };
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Network error';
+      return { success: false, error: `Assignment failed: ${msg}. Retry.` };
     }
   }
 
@@ -1232,6 +1320,31 @@ class EmergencyApiService {
     } catch (err) {
       return { success: false, error: 'Network error updating availability.' };
     }
+  }
+
+  public async getVolunteers(statusFilter?: 'AVAILABLE' | 'BUSY' | 'UNAVAILABLE'): Promise<VolunteerAvailability[]> {
+    if (this.isThrottled()) {
+      return [];
+    }
+    try {
+      const url = statusFilter
+        ? `${this.baseUrl}/api/v1/auth/volunteers/?status=${statusFilter}`
+        : `${this.baseUrl}/api/v1/auth/volunteers/`;
+      const res = await fetch(url, {
+        headers: this.getAuthHeaders(),
+      });
+      if (res.status === 429) {
+        this.handleThrottleResponse(res);
+        return [];
+      }
+      if (res.ok) {
+        const data = await res.json();
+        return Array.isArray(data) ? data : data.results || [];
+      }
+    } catch (err) {
+      console.warn('[API] getVolunteers error:', err);
+    }
+    return [];
   }
 
   public async getAvailableIncidents(): Promise<Incident[]> {

@@ -55,8 +55,9 @@ try {
   console.warn('[DEV RUNNER] Warning: Migration execution failed:', err instanceof Error ? err.message : String(err));
 }
 
-console.log('[DEV RUNNER] Starting Django backend on 127.0.0.1:8001...');
-const djangoProcess = spawn(pythonCmd, [managePyPath, 'runserver', '127.0.0.1:8001', '--noreload'], {
+const backendPort = process.env.BACKEND_PORT || process.env.PORT || '8000';
+console.log(`[DEV RUNNER] Starting Django backend on 127.0.0.1:${backendPort}...`);
+const djangoProcess = spawn(pythonCmd, [managePyPath, 'runserver', `127.0.0.1:${backendPort}`, '--noreload'], {
   stdio: 'inherit',
   env,
 });

@@ -14,8 +14,9 @@ if (Test-Path "backend\venv\Scripts\python.exe") {
 Write-Host "[DEV RUNNER] Running migrations with $pythonCmd..." -ForegroundColor Yellow
 & $pythonCmd backend/manage.py migrate --no-input
 
-Write-Host "[DEV RUNNER] Starting Django backend on 127.0.0.1:8001..." -ForegroundColor Yellow
-$djangoJob = Start-Process -FilePath $pythonCmd -ArgumentList "backend/manage.py runserver 127.0.0.1:8001 --noreload" -PassThru -NoNewWindow
+$backendPort = if ($env:PORT) { $env:PORT } else { "8000" }
+Write-Host "[DEV RUNNER] Starting Django backend on 127.0.0.1:$backendPort..." -ForegroundColor Yellow
+$djangoJob = Start-Process -FilePath $pythonCmd -ArgumentList "backend/manage.py runserver 127.0.0.1:$backendPort --noreload" -PassThru -NoNewWindow
 
 try {
     Write-Host "[DEV RUNNER] Starting Vite frontend server on http://localhost:5173..." -ForegroundColor Green

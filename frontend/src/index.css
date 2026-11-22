@@ -1,5 +1,19 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --background: #f8fafc;
+  --foreground: #0f172a;
+  color-scheme: light;
+}
+
+html.dark {
+  --background: #090d16;
+  --foreground: #f8fafc;
+  color-scheme: dark;
+}
+
 html,
 body,
 #root {
@@ -11,5 +25,70 @@ body,
 
 body {
   overflow-x: hidden;
-  background-color: #f8fafc;
+  background-color: var(--background);
+  color: var(--foreground);
+}
+
+/* Ensure native inputs and form controls conform to theme color scheme */
+.dark input,
+.dark select,
+.dark textarea {
+  color-scheme: dark;
+}
+
+/* CERP Mascot & Emergency Vehicle Animations */
+@keyframes cerp-ride {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  25% {
+    transform: translateY(-2.5px) rotate(-0.5deg);
+  }
+  50% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  75% {
+    transform: translateY(-1.5px) rotate(0.4deg);
+  }
+}
+
+@keyframes cerp-beacon {
+  0%, 100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes cerp-wind {
+  0%, 100% {
+    opacity: 0.25;
+    transform: translateX(0px);
+  }
+  50% {
+    opacity: 0.75;
+    transform: translateX(6px);
+  }
+}
+
+.animate-cerp-ride {
+  animation: cerp-ride 2.4s ease-in-out infinite;
+  transform-origin: bottom center;
+}
+
+.animate-cerp-beacon {
+  animation: cerp-beacon 1.8s ease-in-out infinite;
+}
+
+.animate-cerp-wind {
+  animation: cerp-wind 2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-cerp-ride,
+  .animate-cerp-beacon,
+  .animate-cerp-wind {
+    animation: none !important;
+  }
 }

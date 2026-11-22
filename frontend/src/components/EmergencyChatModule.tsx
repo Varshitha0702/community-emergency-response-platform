@@ -190,23 +190,23 @@ export const EmergencyChatModule: React.FC<EmergencyChatModuleProps> = ({
   const getRoleBadge = (role: string) => {
     switch (role) {
       case 'SECURITY_STAFF':
-        return 'bg-purple-100 text-purple-800 border-purple-200';
+        return 'bg-purple-100 dark:bg-purple-950/80 text-purple-800 dark:text-purple-300 border-purple-200 dark:border-purple-800';
       case 'VOLUNTEER':
-        return 'bg-emerald-100 text-emerald-800 border-emerald-200';
+        return 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800';
       case 'GUARDIAN':
-        return 'bg-amber-100 text-amber-800 border-amber-200';
+        return 'bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800';
       case 'SOCIETY_ADMIN':
       case 'PLATFORM_ADMIN':
-        return 'bg-indigo-100 text-indigo-800 border-indigo-200';
+        return 'bg-indigo-100 dark:bg-indigo-950/80 text-indigo-800 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800';
       default:
-        return 'bg-blue-100 text-blue-800 border-blue-200';
+        return 'bg-blue-100 dark:bg-blue-950/80 text-blue-800 dark:text-blue-300 border-blue-200 dark:border-blue-800';
     }
   };
 
   return (
-    <div className={`flex flex-col bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden ${isStandalone ? 'h-[calc(100vh-140px)] min-h-[550px]' : 'h-[500px]'}`}>
+    <div className={`flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden ${isStandalone ? 'h-[calc(100vh-140px)] min-h-[550px]' : 'h-[500px]'}`}>
       {/* Module Header */}
-      <div className="bg-slate-900 text-white p-4 flex flex-wrap items-center justify-between gap-3 shrink-0">
+      <div className="bg-slate-900 dark:bg-slate-950 text-white p-4 flex flex-wrap items-center justify-between gap-3 shrink-0 border-b border-slate-800">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-xl bg-red-600/90 text-white flex items-center justify-center shadow">
             <Radio className="w-5 h-5 animate-pulse text-white" />
@@ -215,7 +215,7 @@ export const EmergencyChatModule: React.FC<EmergencyChatModuleProps> = ({
             <div className="flex items-center gap-2">
               <h2 className="font-bold text-sm tracking-wide">Emergency Response Chat</h2>
               {selectedIncident && (
-                <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-800 text-slate-300 border border-slate-700">
+                <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-800 dark:bg-slate-800 text-slate-300 border border-slate-700">
                   #{selectedIncident.id} &bull; {selectedIncident.category_display || selectedIncident.category}
                 </span>
               )}
@@ -278,28 +278,28 @@ export const EmergencyChatModule: React.FC<EmergencyChatModuleProps> = ({
       </div>
 
       {/* Sub-header Filter & Channel Status */}
-      <div className="bg-slate-50 border-b border-slate-200 px-4 py-2 flex items-center justify-between text-xs shrink-0">
+      <div className="bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 py-2 flex items-center justify-between text-xs shrink-0">
         <div className="flex items-center gap-2">
-          <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Feed:</span>
-          <div className="flex bg-slate-200/80 p-0.5 rounded-lg text-[11px]">
+          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Feed:</span>
+          <div className="flex bg-slate-200/80 dark:bg-slate-800 p-0.5 rounded-lg text-[11px]">
             <button
               type="button"
               onClick={() => setFilterType('ALL')}
-              className={`px-2.5 py-0.5 rounded-md font-semibold transition-all ${filterType === 'ALL' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
+              className={`px-2.5 py-0.5 rounded-md font-semibold transition-all ${filterType === 'ALL' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'}`}
             >
               All ({discussions.length})
             </button>
             <button
               type="button"
               onClick={() => setFilterType('CHAT')}
-              className={`px-2.5 py-0.5 rounded-md font-semibold transition-all ${filterType === 'CHAT' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
+              className={`px-2.5 py-0.5 rounded-md font-semibold transition-all ${filterType === 'CHAT' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'}`}
             >
               Chat ({discussions.filter((d) => !d.is_system).length})
             </button>
             <button
               type="button"
               onClick={() => setFilterType('UPDATES')}
-              className={`px-2.5 py-0.5 rounded-md font-semibold transition-all ${filterType === 'UPDATES' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
+              className={`px-2.5 py-0.5 rounded-md font-semibold transition-all ${filterType === 'UPDATES' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'}`}
             >
               System Updates ({discussions.filter((d) => d.is_system).length})
             </button>
@@ -307,8 +307,8 @@ export const EmergencyChatModule: React.FC<EmergencyChatModuleProps> = ({
         </div>
 
         {selectedIncident?.responder_name && (
-          <div className="hidden sm:flex items-center gap-1.5 text-[11px] text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full font-medium">
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+          <div className="hidden sm:flex items-center gap-1.5 text-[11px] text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 px-2.5 py-0.5 rounded-full font-medium">
+            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
             <span>Assigned: <strong>{selectedIncident.responder_name}</strong></span>
           </div>
         )}
@@ -316,30 +316,30 @@ export const EmergencyChatModule: React.FC<EmergencyChatModuleProps> = ({
 
       {/* Error Banner */}
       {errorBanner && (
-        <div className="p-2.5 bg-red-50 border-b border-red-200 text-red-800 text-xs flex items-center justify-between font-medium">
+        <div className="p-2.5 bg-red-50 dark:bg-red-950/60 border-b border-red-200 dark:border-red-900/60 text-red-800 dark:text-red-300 text-xs flex items-center justify-between font-medium">
           <div className="flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+            <AlertCircle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />
             <span>{errorBanner}</span>
           </div>
-          <button onClick={() => setErrorBanner(null)} className="text-red-600 font-bold hover:underline">
+          <button onClick={() => setErrorBanner(null)} className="text-red-600 dark:text-red-400 font-bold hover:underline">
             Dismiss
           </button>
         </div>
       )}
 
       {/* Messages Stream */}
-      <div ref={messagesContainerRef} className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/40">
+      <div ref={messagesContainerRef} className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/40 dark:bg-slate-950/60">
         {!selectedIncident ? (
-          <div className="h-full flex flex-col items-center justify-center text-center p-6 text-slate-400 space-y-2">
-            <MessageSquare className="w-10 h-10 text-slate-300" />
-            <p className="font-semibold text-slate-700">No Active Emergency Selected</p>
+          <div className="h-full flex flex-col items-center justify-center text-center p-6 text-slate-400 dark:text-slate-500 space-y-2">
+            <MessageSquare className="w-10 h-10 text-slate-300 dark:text-slate-600" />
+            <p className="font-semibold text-slate-700 dark:text-slate-300">No Active Emergency Selected</p>
             <p className="text-xs max-w-xs">Select an ongoing emergency incident from the dropdown or incident list to begin emergency communication.</p>
           </div>
         ) : filteredDiscussions.length === 0 ? (
-          <div className="h-full flex flex-col items-center justify-center text-center p-6 text-slate-400 space-y-2">
-            <MessageSquare className="w-9 h-9 text-slate-300" />
-            <p className="font-semibold text-slate-600 text-xs">Emergency Thread Initialized</p>
-            <p className="text-[11px] max-w-xs text-slate-400">
+          <div className="h-full flex flex-col items-center justify-center text-center p-6 text-slate-400 dark:text-slate-500 space-y-2">
+            <MessageSquare className="w-9 h-9 text-slate-300 dark:text-slate-600" />
+            <p className="font-semibold text-slate-600 dark:text-slate-300 text-xs">Emergency Thread Initialized</p>
+            <p className="text-[11px] max-w-xs text-slate-400 dark:text-slate-500">
               No messages posted yet. Use the presets below or type a message to coordinate response actions.
             </p>
           </div>
@@ -351,10 +351,10 @@ export const EmergencyChatModule: React.FC<EmergencyChatModuleProps> = ({
             if (isSystem) {
               return (
                 <div key={msg.id} className="flex justify-center my-2">
-                  <div className="max-w-md w-fit bg-amber-50/90 border border-amber-200 text-amber-950 px-3.5 py-1.5 rounded-full text-[11px] font-medium flex items-center gap-2 shadow-xs">
-                    <Sparkles className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                  <div className="max-w-md w-fit bg-amber-50/90 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-amber-950 dark:text-amber-200 px-3.5 py-1.5 rounded-full text-[11px] font-medium flex items-center gap-2 shadow-xs">
+                    <Sparkles className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
                     <span>{msg.message}</span>
-                    <span className="text-[10px] text-amber-700 font-mono">
+                    <span className="text-[10px] text-amber-700 dark:text-amber-400 font-mono">
                       {new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                     </span>
                   </div>
@@ -367,12 +367,12 @@ export const EmergencyChatModule: React.FC<EmergencyChatModuleProps> = ({
                 key={msg.id}
                 className={`flex flex-col ${isSelf ? 'items-end' : 'items-start'} space-y-1 animate-fadeIn`}
               >
-                <div className="flex items-center gap-1.5 text-[10px] text-slate-500 px-1">
-                  <span className="font-bold text-slate-700">{msg.author_name}</span>
+                <div className="flex items-center gap-1.5 text-[10px] text-slate-500 dark:text-slate-400 px-1">
+                  <span className="font-bold text-slate-700 dark:text-slate-300">{msg.author_name}</span>
                   <span className={`px-1.5 py-0.2 rounded-full font-semibold border text-[9px] ${getRoleBadge(msg.author_role)}`}>
                     {msg.author_role_display || msg.author_role}
                   </span>
-                  <span className="font-mono text-slate-400">
+                  <span className="font-mono text-slate-400 dark:text-slate-500">
                     {new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                   </span>
                 </div>
@@ -381,7 +381,7 @@ export const EmergencyChatModule: React.FC<EmergencyChatModuleProps> = ({
                   className={`max-w-[80%] rounded-2xl px-4 py-2.5 text-xs leading-relaxed shadow-xs ${
                     isSelf
                       ? 'bg-blue-600 text-white rounded-br-none'
-                      : 'bg-white border border-slate-200 text-slate-900 rounded-bl-none'
+                      : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-bl-none'
                   }`}
                 >
                   <p className="whitespace-pre-wrap break-words">{msg.message}</p>
@@ -394,16 +394,16 @@ export const EmergencyChatModule: React.FC<EmergencyChatModuleProps> = ({
 
       {/* Quick Emergency Canned Presets */}
       {selectedIncident && selectedIncident.status !== 'RESOLVED' && (
-        <div className="bg-slate-100/90 border-t border-slate-200 px-3 py-1.5 text-xs shrink-0">
+        <div className="bg-slate-100/90 dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 px-3 py-1.5 text-xs shrink-0">
           <div className="flex items-center justify-between mb-1">
-            <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1">
+            <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1">
               <Sparkles className="w-3 h-3 text-amber-500" />
               <span>Quick Emergency Presets:</span>
             </span>
             <button
               type="button"
               onClick={() => setShowPresets(!showPresets)}
-              className="text-slate-400 hover:text-slate-600 text-[10px] flex items-center gap-0.5"
+              className="text-slate-400 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-[10px] flex items-center gap-0.5 cursor-pointer"
             >
               {showPresets ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />}
             </button>
@@ -417,7 +417,7 @@ export const EmergencyChatModule: React.FC<EmergencyChatModuleProps> = ({
                   type="button"
                   onClick={() => handleSendMessage(preset)}
                   disabled={sending}
-                  className="px-2.5 py-1 bg-white hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 text-slate-700 border border-slate-200 rounded-lg text-[11px] font-medium transition-colors shadow-2xs text-left"
+                  className="px-2.5 py-1 bg-white dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-blue-950/40 hover:border-blue-300 dark:hover:border-blue-700 hover:text-blue-700 dark:hover:text-blue-300 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded-lg text-[11px] font-medium transition-colors shadow-2xs text-left cursor-pointer"
                 >
                   {preset}
                 </button>
@@ -428,9 +428,9 @@ export const EmergencyChatModule: React.FC<EmergencyChatModuleProps> = ({
       )}
 
       {/* Message Input Box */}
-      <div className="p-3 bg-white border-t border-slate-200 shrink-0">
+      <div className="p-3 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 shrink-0">
         {selectedIncident?.status === 'RESOLVED' ? (
-          <div className="p-2.5 bg-slate-50 rounded-xl text-center text-xs text-slate-500 font-medium border border-dashed border-slate-300">
+          <div className="p-2.5 bg-slate-50 dark:bg-slate-800 rounded-xl text-center text-xs text-slate-500 dark:text-slate-400 font-medium border border-dashed border-slate-300 dark:border-slate-700">
             This incident has been resolved and closed. Communication thread is archived in read-only mode.
           </div>
         ) : (
@@ -449,12 +449,12 @@ export const EmergencyChatModule: React.FC<EmergencyChatModuleProps> = ({
               onChange={(e) => setMessageText(e.target.value)}
               onKeyDown={handleKeyDown}
               maxLength={500}
-              className="flex-1 px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium disabled:opacity-50"
+              className="flex-1 px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium disabled:opacity-50"
             />
             <button
               type="submit"
               disabled={!messageText.trim() || !selectedIncident || sending}
-              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs shadow-sm flex items-center gap-1.5 transition-colors disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
+              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs shadow-sm flex items-center gap-1.5 transition-colors disabled:opacity-40 disabled:cursor-not-allowed shrink-0 cursor-pointer"
             >
               <Send className="w-3.5 h-3.5" />
               <span>{sending ? 'Sending...' : 'Send'}</span>

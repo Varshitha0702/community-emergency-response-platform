@@ -5,6 +5,21 @@ Enforces strict server-side authorization checks based on user primary_role.
 from rest_framework import permissions
 from .models import CustomUser
 
+class IsPlatformAdmin(permissions.BasePermission):
+    """
+    Grants access strictly to PLATFORM_ADMIN users, Django staff, or superusers.
+    Prevents Society Admins or non-platform users from accessing global administrative provisioning.
+    """
+    def has_permission(self, request, view):
+        if not (request.user and request.user.is_authenticated):
+            return False
+        return (
+            request.user.primary_role == CustomUser.Role.PLATFORM_ADMIN
+            or request.user.is_staff
+            or request.user.is_superuser
+        )
+
+
 class IsSocietyAdmin(permissions.BasePermission):
     """
     Grants access only to users with SOCIETY_ADMIN or PLATFORM_ADMIN roles (or staff/superuser).

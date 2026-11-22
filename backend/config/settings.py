@@ -16,7 +16,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Load environment variables from .env
 try:
     from dotenv import load_dotenv
-    load_dotenv(BASE_DIR / '.env', override=False)
+    load_dotenv(BASE_DIR / '.env', override=True)
 except ImportError:
     pass
 
@@ -103,8 +103,8 @@ DB_CONN_MAX_AGE = int(os.getenv('DB_CONN_MAX_AGE', '600'))
 
 RUNNING_TESTS = 'test' in sys.argv
 
-if RUNNING_TESTS:
-    # 1. Automated tests always use local isolated SQLite
+if RUNNING_TESTS or (_env_use_sqlite is not None and _env_use_sqlite.strip().lower() in ('true', '1', 'yes')):
+    # 1. Automated tests or explicit local dev SQLite toggle
     DB_ENGINE = 'django.db.backends.sqlite3'
     DATABASES = {
         'default': {

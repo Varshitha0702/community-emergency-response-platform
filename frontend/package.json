@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "clean": "node -e \"const fs=require('fs'); fs.rmSync('dist', {recursive:true, force:true}); try{fs.unlinkSync('server.js')}catch(e){}\"",
     "lint": "tsc --noEmit",
-    "test": "tsx tests/geolocation.test.ts && tsx tests/siren.test.ts && tsx tests/role_authorization.test.ts && tsx tests/guardian_escalation.test.ts && tsx tests/community_assistance.test.ts && tsx tests/emergency_chat.test.ts && tsx tests/pwa.test.ts"
+    "test": "tsx tests/geolocation.test.ts && tsx tests/siren.test.ts && tsx tests/role_authorization.test.ts && tsx tests/guardian_escalation.test.ts && tsx tests/community_assistance.test.ts && tsx tests/emergency_chat.test.ts && tsx tests/pwa.test.ts && tsx tests/security_soc.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

@@ -13,6 +13,7 @@ from .serializers import (
     CustomUserSerializer,
     UserRegistrationSerializer,
     SecurityStaffRegistrationSerializer,
+    SocietyAdminRegistrationSerializer,
     CustomTokenObtainPairSerializer,
     ResidentProfileSerializer,
     GuardianProfileSerializer,
@@ -20,7 +21,7 @@ from .serializers import (
     VolunteerProfileSerializer,
     VolunteerAvailabilitySerializer,
 )
-from .permissions import IsSocietyAdmin, IsSecurityStaff
+from .permissions import IsSocietyAdmin, IsSecurityStaff, IsPlatformAdmin
 from .firebase_auth import verify_google_or_firebase_token
 
 User = get_user_model()
@@ -53,6 +54,26 @@ class SecurityStaffRegistrationView(generics.CreateAPIView):
     queryset = User.objects.all()
     serializer_class = SecurityStaffRegistrationSerializer
     permission_classes = [IsSocietyAdmin]
+
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data, context={'request': request})
+        serializer.is_valid(raise_exception=True)
+        user = serializer.save()
+        response_data = CustomUserSerializer(user, context={'request': request}).data
+        headers = self.get_success_headers(response_data)
+        return Response(response_data, status=status.HTTP_201_CREATED, headers=headers)
+
+
+class SocietyAdminRegistrationView(generics.CreateAPIView):
+    """
+    Dedicated endpoint for provisioning authorized Society Administrator accounts.
+    Strictly restricted to PLATFORM_ADMIN users, Django staff, or superusers.
+    Public registration is strictly prohibited.
+    Assigns the SOCIETY_ADMIN primary role and provisions StaffProfile within the target society.
+    """
+    queryset = User.objects.all()
+    serializer_class = SocietyAdminRegistrationSerializer
+    permission_classes = [IsPlatformAdmin]
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data, context={'request': request})

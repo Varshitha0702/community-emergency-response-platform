@@ -103,19 +103,19 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
   };
 
   return (
-    <div className="space-y-6 w-full">
+    <div className="space-y-6 w-full text-slate-900 dark:text-slate-100">
       {/* Header */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors">
         <div>
-          <h2 className="text-xl font-bold text-slate-900">Notifications &amp; Alert History</h2>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <h2 className="text-xl font-bold text-slate-900 dark:text-white">Notifications &amp; Alert History</h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
             Emergency broadcasts, responder acknowledgments, and multi-channel delivery tracking
           </p>
         </div>
         {activeTab === 'notifications' && (
           <button
             onClick={handleMarkAllRead}
-            className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl flex items-center gap-1.5 transition-colors"
+            className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <CheckCheck className="w-4 h-4" />
             <span>Mark All Read</span>
@@ -125,7 +125,7 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
           <button
             onClick={loadDeliveryJobs}
             disabled={loadingJobs}
-            className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl flex items-center gap-1.5 transition-colors disabled:opacity-60"
+            className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold rounded-xl flex items-center gap-1.5 transition-colors disabled:opacity-60 cursor-pointer"
           >
             {loadingJobs ? <Loader2 className="w-4 h-4 animate-spin" /> : <Radio className="w-4 h-4" />}
             <span>Refresh Jobs</span>
@@ -134,11 +134,13 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
       </div>
 
       {/* Tab Switcher */}
-      <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl w-fit">
+      <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800/80 p-1 rounded-xl w-fit border border-transparent dark:border-slate-800">
         <button
           onClick={() => setActiveTab('notifications')}
-          className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 ${
-            activeTab === 'notifications' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+          className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer ${
+            activeTab === 'notifications'
+              ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
           <Bell className="w-3.5 h-3.5" />
@@ -151,8 +153,10 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
         </button>
         <button
           onClick={() => setActiveTab('delivery_jobs')}
-          className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 ${
-            activeTab === 'delivery_jobs' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+          className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer ${
+            activeTab === 'delivery_jobs'
+              ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
           <Package className="w-3.5 h-3.5" />
@@ -164,8 +168,8 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
       {activeTab === 'notifications' && (
         <div className="space-y-3">
           {notifications.length === 0 ? (
-            <div className="bg-white p-12 rounded-2xl border border-slate-200 text-center text-xs text-slate-400">
-              <Bell className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+            <div className="bg-white dark:bg-slate-900 p-12 rounded-2xl border border-slate-200 dark:border-slate-800 text-center text-xs text-slate-400 dark:text-slate-500">
+              <Bell className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto mb-2" />
               <p>No notifications at this time.</p>
             </div>
           ) : (
@@ -175,8 +179,8 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
                 onClick={() => handleItemClick(item)}
                 className={`p-4 rounded-2xl border transition-all cursor-pointer flex items-start justify-between gap-4 ${
                   item.is_read
-                    ? 'bg-white border-slate-200 hover:border-slate-300'
-                    : 'bg-blue-50/60 border-blue-200 hover:bg-blue-50'
+                    ? 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                    : 'bg-blue-50/60 dark:bg-blue-950/30 border-blue-200 dark:border-blue-900/60 hover:bg-blue-50 dark:hover:bg-blue-950/50'
                 }`}
               >
                 <div className="flex items-start gap-3">
@@ -192,13 +196,13 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
 
                   <div>
                     <div className="flex items-center gap-2">
-                      <h3 className="font-bold text-slate-900 text-xs">{item.title}</h3>
+                      <h3 className="font-bold text-slate-900 dark:text-white text-xs">{item.title}</h3>
                       {!item.is_read && (
                         <span className="w-2 h-2 rounded-full bg-blue-600 shrink-0" />
                       )}
                     </div>
-                    <p className="text-xs text-slate-600 mt-1">{item.body}</p>
-                    <p className="text-[11px] text-slate-400 mt-1 flex items-center gap-1.5">
+                    <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">{item.body}</p>
+                    <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1 flex items-center gap-1.5">
                       <Clock className="w-3 h-3" />
                       <span>{new Date(item.created_at).toLocaleString()}</span>
                       <span>&bull;</span>
@@ -226,12 +230,12 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
       {activeTab === 'delivery_jobs' && (
         <div className="space-y-3">
           {loadingJobs ? (
-            <div className="bg-white p-12 rounded-2xl border border-slate-200 text-center">
+            <div className="bg-white dark:bg-slate-900 p-12 rounded-2xl border border-slate-200 dark:border-slate-800 text-center">
               <Loader2 className="w-8 h-8 text-blue-500 animate-spin mx-auto mb-2" />
-              <p className="text-xs text-slate-500">Loading delivery jobs…</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Loading delivery jobs…</p>
             </div>
           ) : jobError ? (
-            <div className="bg-red-50 border border-red-200 rounded-xl p-4 flex items-center gap-3 text-xs text-red-700">
+            <div className="bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 rounded-xl p-4 flex items-center gap-3 text-xs text-red-700 dark:text-red-300">
               <AlertCircle className="w-5 h-5 shrink-0" />
               <p className="flex-1">{jobError}</p>
               <button onClick={() => setJobError(null)} className="text-red-500 hover:text-red-700">
@@ -239,16 +243,16 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
               </button>
             </div>
           ) : deliveryJobs.length === 0 ? (
-            <div className="bg-white p-12 rounded-2xl border border-slate-200 text-center">
-              <Package className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-              <p className="text-xs text-slate-400">No delivery jobs found. Jobs are created when emergency alerts are dispatched.</p>
+            <div className="bg-white dark:bg-slate-900 p-12 rounded-2xl border border-slate-200 dark:border-slate-800 text-center">
+              <Package className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto mb-2" />
+              <p className="text-xs text-slate-400 dark:text-slate-500">No delivery jobs found. Jobs are created when emergency alerts are dispatched.</p>
             </div>
           ) : (
             deliveryJobs.map((job) => {
               const ch = CHANNEL_CONFIG[job.channel] || { label: job.channel, color: 'bg-slate-100 text-slate-700', icon: '📩' };
               const st = STATUS_CONFIG[job.status] || { label: job.status, color: 'text-slate-600', dot: 'bg-slate-400' };
               return (
-                <div key={job.id} className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+                <div key={job.id} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-3 transition-colors">
                   {/* Row 1: Channel + Status + Incident ref */}
                   <div className="flex flex-wrap items-center gap-2">
                     <span className={`inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full ${ch.color}`}>
@@ -259,55 +263,55 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
                       {st.label}
                     </span>
                     {job.incident && (
-                      <span className="text-[11px] font-mono text-slate-500 bg-slate-100 px-2 py-0.5 rounded">
+                      <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded">
                         Incident #{job.incident}
                       </span>
                     )}
                     {job.retry_count > 0 && (
-                      <span className="text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">
+                      <span className="text-[11px] font-bold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 px-2 py-0.5 rounded">
                         {job.retry_count} retries
                       </span>
                     )}
                   </div>
 
                   {/* Row 2: Provider + timestamps */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] text-slate-500">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] text-slate-500 dark:text-slate-400">
                     {job.provider_name && (
                       <div>
-                        <span className="block font-semibold text-slate-400 uppercase tracking-wider text-[10px] mb-0.5">Provider</span>
-                        <span className="font-mono text-slate-700">{job.provider_name}</span>
+                        <span className="block font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider text-[10px] mb-0.5">Provider</span>
+                        <span className="font-mono text-slate-700 dark:text-slate-300">{job.provider_name}</span>
                       </div>
                     )}
                     {job.sent_at && (
                       <div>
-                        <span className="block font-semibold text-slate-400 uppercase tracking-wider text-[10px] mb-0.5">Sent At</span>
+                        <span className="block font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider text-[10px] mb-0.5">Sent At</span>
                         <span>{new Date(job.sent_at).toLocaleTimeString()}</span>
                       </div>
                     )}
                     {job.delivered_at && (
                       <div>
-                        <span className="block font-semibold text-slate-400 uppercase tracking-wider text-[10px] mb-0.5">Delivered</span>
-                        <span className="text-emerald-700 font-semibold">{new Date(job.delivered_at).toLocaleTimeString()}</span>
+                        <span className="block font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider text-[10px] mb-0.5">Delivered</span>
+                        <span className="text-emerald-700 dark:text-emerald-400 font-semibold">{new Date(job.delivered_at).toLocaleTimeString()}</span>
                       </div>
                     )}
                     {job.acknowledged_at && (
                       <div>
-                        <span className="block font-semibold text-slate-400 uppercase tracking-wider text-[10px] mb-0.5">Acknowledged</span>
-                        <span className="text-slate-700 font-semibold">{new Date(job.acknowledged_at).toLocaleTimeString()}</span>
+                        <span className="block font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider text-[10px] mb-0.5">Acknowledged</span>
+                        <span className="text-slate-700 dark:text-slate-300 font-semibold">{new Date(job.acknowledged_at).toLocaleTimeString()}</span>
                       </div>
                     )}
                   </div>
 
                   {/* Row 3: Provider message ID */}
                   {job.provider_message_id && (
-                    <div className="text-[11px] font-mono text-slate-400 truncate">
+                    <div className="text-[11px] font-mono text-slate-400 dark:text-slate-500 truncate">
                       Ref: {job.provider_message_id}
                     </div>
                   )}
 
                   {/* Row 4: Failure reason */}
                   {job.status === 'FAILED' && job.error_message && (
-                    <div className="flex items-start gap-2 p-2.5 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700">
+                    <div className="flex items-start gap-2 p-2.5 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 rounded-lg text-xs text-red-700 dark:text-red-300">
                       <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                       <span>{job.error_message}</span>
                     </div>
@@ -320,7 +324,7 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
                         type="button"
                         onClick={() => handleRetryJob(job.id)}
                         disabled={retryLoading === job.id || job.retry_count >= 3}
-                        className="px-3 py-1.5 bg-red-600 hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shadow-sm transition-colors"
+                        className="px-3 py-1.5 bg-red-600 hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
                       >
                         {retryLoading === job.id ? (
                           <Loader2 className="w-3 h-3 animate-spin" />
@@ -329,7 +333,7 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
                         )}
                         {job.retry_count >= 3 ? 'Max Retries Exceeded' : 'Retry Dispatch'}
                       </button>
-                      <span className="text-[11px] text-slate-500">
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400">
                         ({job.retry_count}/3 attempts)
                       </span>
                     </div>
@@ -341,7 +345,7 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({
                       type="button"
                       onClick={() => handleAcknowledgeJob(job.id)}
                       disabled={acknowledgeLoading === job.id}
-                      className="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 disabled:opacity-60 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shadow-sm transition-colors"
+                      className="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 disabled:opacity-60 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
                     >
                       {acknowledgeLoading === job.id ? (
                         <Loader2 className="w-3 h-3 animate-spin" />

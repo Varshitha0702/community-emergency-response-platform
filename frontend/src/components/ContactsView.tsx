@@ -399,15 +399,15 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <Users className="w-5 h-5 text-slate-800" />
-            <h2 className="text-xl font-bold text-slate-900">Emergency Contact Directory &amp; Response Updates</h2>
+            <Users className="w-5 h-5 text-slate-800 dark:text-slate-200" />
+            <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100">Emergency Contact Directory &amp; Response Updates</h2>
           </div>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
             Step 4 (Member 2 - Anand): Three-tier guardian roster, live response updates feed, and auditable communication logs for{' '}
-            <strong>{currentUser.society_name || 'Palm Meadows'}</strong>.
+            <strong className="text-slate-800 dark:text-slate-200">{currentUser.society_name || 'Palm Meadows'}</strong>.
           </p>
         </div>
 
@@ -415,7 +415,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
           {activeTab === 'directory' && (
             <button
               onClick={handleOpenAddModal}
-              className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition-colors"
+              className="px-4 py-2 bg-slate-900 dark:bg-slate-100 hover:bg-slate-800 dark:hover:bg-white text-white dark:text-slate-900 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition-colors"
             >
               <Plus className="w-4 h-4" />
               <span>Add Contact</span>
@@ -426,8 +426,8 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
             onClick={() => setActiveTab(activeTab === 'emergency_card' ? 'directory' : 'emergency_card')}
             className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition-colors ${
               activeTab === 'emergency_card'
-                ? 'bg-blue-50 border-blue-300 text-blue-700'
-                : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                ? 'bg-blue-50 dark:bg-blue-950/40 border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-300'
+                : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700'
             }`}
             title="Print Emergency Sheet"
           >
@@ -439,40 +439,40 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
 
       {/* Directory Stat Pills */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
-          <span className="text-[11px] font-semibold text-slate-500 block">Total Directory</span>
-          <span className="text-xl font-black text-slate-900 mt-1 block">{localContacts.length}</span>
-          <span className="text-[10px] text-slate-400">Configured Roster</span>
+        <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs">
+          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block">Total Directory</span>
+          <span className="text-xl font-black text-slate-900 dark:text-slate-100 mt-1 block">{localContacts.length}</span>
+          <span className="text-[10px] text-slate-400 dark:text-slate-500">Configured Roster</span>
         </div>
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
-          <span className="text-[11px] font-semibold text-emerald-600 block">Verified Contacts</span>
-          <span className="text-xl font-black text-emerald-700 mt-1 block">{verifiedCount}</span>
-          <span className="text-[10px] text-slate-400">{localContacts.length > 0 ? `${Math.round((verifiedCount / localContacts.length) * 100)}% verified` : '0%'}</span>
+        <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs">
+          <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 block">Verified Contacts</span>
+          <span className="text-xl font-black text-emerald-700 dark:text-emerald-400 mt-1 block">{verifiedCount}</span>
+          <span className="text-[10px] text-slate-400 dark:text-slate-500">{localContacts.length > 0 ? `${Math.round((verifiedCount / localContacts.length) * 100)}% verified` : '0%'}</span>
         </div>
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
-          <span className="text-[11px] font-semibold text-red-600 block">Tier 1 Guardian</span>
-          <span className="text-sm font-bold text-slate-900 mt-1.5 block truncate">
+        <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs">
+          <span className="text-[11px] font-semibold text-red-600 dark:text-red-400 block">Tier 1 Guardian</span>
+          <span className="text-sm font-bold text-slate-900 dark:text-slate-100 mt-1.5 block truncate">
             {primaryContacts[0]?.name || 'Not Configured'}
           </span>
-          <span className="text-[10px] text-slate-400">Immediate T0 Dispatch</span>
+          <span className="text-[10px] text-slate-400 dark:text-slate-500">Immediate T0 Dispatch</span>
         </div>
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
-          <span className="text-[11px] font-semibold text-amber-600 block">Tier 2 Backup</span>
-          <span className="text-sm font-bold text-slate-900 mt-1.5 block truncate">
+        <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs">
+          <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 block">Tier 2 Backup</span>
+          <span className="text-sm font-bold text-slate-900 dark:text-slate-100 mt-1.5 block truncate">
             {secondaryContacts[0]?.name || 'Not Configured'}
           </span>
-          <span className="text-[10px] text-slate-400">+120s Escalation Tier</span>
+          <span className="text-[10px] text-slate-400 dark:text-slate-500">+120s Escalation Tier</span>
         </div>
       </div>
 
       {/* Navigation Sub-Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
-        <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
+        <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl text-xs">
           <button
             type="button"
             onClick={() => setActiveTab('directory')}
             className={`px-3.5 py-1.5 rounded-lg font-bold transition-all flex items-center gap-1.5 ${
-              activeTab === 'directory' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+              activeTab === 'directory' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
             <Users className="w-3.5 h-3.5" />
@@ -482,30 +482,30 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
             type="button"
             onClick={() => setActiveTab('updates')}
             className={`px-3.5 py-1.5 rounded-lg font-bold transition-all flex items-center gap-1.5 ${
-              activeTab === 'updates' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+              activeTab === 'updates' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
-            <Radio className="w-3.5 h-3.5 text-blue-600" />
+            <Radio className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
             <span>Response Updates</span>
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('history')}
             className={`px-3.5 py-1.5 rounded-lg font-bold transition-all flex items-center gap-1.5 ${
-              activeTab === 'history' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+              activeTab === 'history' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
-            <History className="w-3.5 h-3.5 text-purple-600" />
+            <History className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
             <span>Communication History</span>
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('emergency_card')}
             className={`px-3.5 py-1.5 rounded-lg font-bold transition-all flex items-center gap-1.5 ${
-              activeTab === 'emergency_card' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+              activeTab === 'emergency_card' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
-            <FileText className="w-3.5 h-3.5 text-emerald-600" />
+            <FileText className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
             <span>Emergency Sheet</span>
           </button>
         </div>
@@ -519,14 +519,14 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                 placeholder="Search contacts by name, role..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-8 pr-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-slate-400"
+                className="w-full pl-8 pr-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-slate-400"
               />
             </div>
             <button
               type="button"
               onClick={refreshLocal}
               title="Refresh contacts"
-              className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition-colors shrink-0"
+              className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors shrink-0"
             >
               <RefreshCw className="w-3.5 h-3.5" />
             </button>
@@ -536,24 +536,24 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
 
       {/* Global Status Banners */}
       {actionSuccess && (
-        <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-2xl flex items-center justify-between shadow-sm animate-fadeIn text-xs font-semibold">
+        <div className="p-4 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-300 rounded-2xl flex items-center justify-between shadow-sm animate-fadeIn text-xs font-semibold">
           <div className="flex items-center gap-2.5">
-            <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+            <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
             <span>{actionSuccess}</span>
           </div>
-          <button onClick={() => setActionSuccess(null)} className="text-slate-400 hover:text-slate-600">
+          <button onClick={() => setActionSuccess(null)} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
             <X className="w-4 h-4" />
           </button>
         </div>
       )}
 
       {actionError && (
-        <div className="p-4 bg-red-50 border border-red-200 text-red-900 rounded-2xl flex items-center justify-between shadow-sm animate-fadeIn text-xs font-semibold">
+        <div className="p-4 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800 text-red-900 dark:text-red-300 rounded-2xl flex items-center justify-between shadow-sm animate-fadeIn text-xs font-semibold">
           <div className="flex items-center gap-2.5">
-            <AlertCircle className="w-5 h-5 text-red-600 shrink-0" />
+            <AlertCircle className="w-5 h-5 text-red-600 dark:text-red-400 shrink-0" />
             <span>{actionError}</span>
           </div>
-          <button onClick={() => setActionError(null)} className="text-slate-400 hover:text-slate-600">
+          <button onClick={() => setActionError(null)} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -565,17 +565,17 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
           {/* Tier 1: Primary Guardian */}
           <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase text-red-600 bg-red-50 border border-red-200 px-2.5 py-1 rounded-full flex items-center gap-1">
-                <Shield className="w-3 h-3 text-red-600" />
+              <span className="text-xs font-bold uppercase text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 px-2.5 py-1 rounded-full flex items-center gap-1">
+                <Shield className="w-3 h-3 text-red-600 dark:text-red-400" />
                 <span>Tier 1 &bull; Primary Guardian (Immediate T0)</span>
               </span>
             </div>
 
             {primaryContacts.length === 0 ? (
-              <div className="bg-white p-6 rounded-2xl border border-slate-200 text-center text-xs text-slate-400">
+              <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 text-center text-xs text-slate-400">
                 <AlertTriangle className="w-6 h-6 text-amber-500 mx-auto mb-2" />
-                <p className="font-semibold text-slate-700">No Primary Guardian Configured</p>
-                <p className="text-[11px] mt-1 text-slate-400">Configure your primary caregiver in Profile setup.</p>
+                <p className="font-semibold text-slate-700 dark:text-slate-300">No Primary Guardian Configured</p>
+                <p className="text-[11px] mt-1 text-slate-400 dark:text-slate-500">Configure your primary caregiver in Profile setup.</p>
               </div>
             ) : (
               primaryContacts.map((contact) => (
@@ -594,17 +594,17 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
           {/* Tier 2: Secondary Guardian */}
           <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase text-amber-600 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-full flex items-center gap-1">
-                <Shield className="w-3 h-3 text-amber-600" />
+              <span className="text-xs font-bold uppercase text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 px-2.5 py-1 rounded-full flex items-center gap-1">
+                <Shield className="w-3 h-3 text-amber-600 dark:text-amber-400" />
                 <span>Tier 2 &bull; Secondary Guardian (+120s Escalation)</span>
               </span>
             </div>
 
             {secondaryContacts.length === 0 ? (
-              <div className="bg-white p-6 rounded-2xl border border-slate-200 text-center text-xs text-slate-400">
-                <Users className="w-6 h-6 text-slate-400 mx-auto mb-2" />
-                <p className="font-semibold text-slate-700">No Secondary Guardian</p>
-                <p className="text-[11px] mt-1 text-slate-400">Configure secondary fallback caregiver in Profile setup.</p>
+              <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 text-center text-xs text-slate-400">
+                <Users className="w-6 h-6 text-slate-400 dark:text-slate-600 mx-auto mb-2" />
+                <p className="font-semibold text-slate-700 dark:text-slate-300">No Secondary Guardian</p>
+                <p className="text-[11px] mt-1 text-slate-400 dark:text-slate-500">Configure secondary fallback caregiver in Profile setup.</p>
               </div>
             ) : (
               secondaryContacts.map((contact) => (
@@ -623,21 +623,21 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
           {/* Tier 3: Emergency Contacts Roster */}
           <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase text-blue-600 bg-blue-50 border border-blue-200 px-2.5 py-1 rounded-full flex items-center gap-1">
-                <Users className="w-3 h-3 text-blue-600" />
+              <span className="text-xs font-bold uppercase text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 px-2.5 py-1 rounded-full flex items-center gap-1">
+                <Users className="w-3 h-3 text-blue-600 dark:text-blue-400" />
                 <span>Tier 3 &bull; Backup Emergency Contacts</span>
               </span>
-              <span className="text-[11px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">
+              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-full">
                 {tertiaryContacts.length} active
               </span>
             </div>
 
             {tertiaryContacts.length === 0 ? (
-              <div className="bg-white p-6 rounded-2xl border border-dashed border-slate-300 text-center text-xs text-slate-500 space-y-3">
-                <Users className="w-8 h-8 text-slate-400 mx-auto" />
+              <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 text-center text-xs text-slate-500 space-y-3">
+                <Users className="w-8 h-8 text-slate-400 dark:text-slate-600 mx-auto" />
                 <div>
-                  <p className="font-bold text-slate-800 text-sm">No Backup Contacts in Roster</p>
-                  <p className="text-[11px] text-slate-500 mt-1 max-w-xs mx-auto">
+                  <p className="font-bold text-slate-800 dark:text-slate-200 text-sm">No Backup Contacts in Roster</p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 max-w-xs mx-auto">
                     Add neighboring residents, building wardens, local friends, or physician to complete your emergency roster.
                   </p>
                 </div>
@@ -668,14 +668,14 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
 
       {/* SUB-TAB 2: Response Updates */}
       {activeTab === 'updates' && (
-        <div className="space-y-4 bg-white border border-slate-200 rounded-2xl p-6 shadow-sm animate-fadeIn text-xs">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div className="space-y-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm animate-fadeIn text-xs">
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
             <div>
-              <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
-                <Radio className="w-4 h-4 text-blue-600" />
+              <h3 className="font-bold text-slate-900 dark:text-slate-100 text-sm flex items-center gap-2">
+                <Radio className="w-4 h-4 text-blue-600 dark:text-blue-400" />
                 <span>Live Emergency Response &amp; Situation Updates</span>
               </h3>
-              <p className="text-slate-500 text-[11px] mt-0.5">
+              <p className="text-slate-500 dark:text-slate-400 text-[11px] mt-0.5">
                 Official broadcasts and situation notes dispatched by emergency responders, guardians, and security staff.
               </p>
             </div>
@@ -683,7 +683,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
               type="button"
               onClick={loadResponseUpdates}
               disabled={loadingUpdates}
-              className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition-colors flex items-center gap-1.5 text-xs font-semibold"
+              className="px-2.5 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-lg transition-colors flex items-center gap-1.5 text-xs font-semibold"
               title="Refresh Updates"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loadingUpdates ? 'animate-spin' : ''}`} />
@@ -692,8 +692,8 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
           </div>
 
           {/* Quick situation note poster */}
-          <form onSubmit={handlePostGeneralUpdate} className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
-            <span className="font-bold text-slate-800 text-xs block">Post Rapid Emergency Note</span>
+          <form onSubmit={handlePostGeneralUpdate} className="p-4 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
+            <span className="font-bold text-slate-800 dark:text-slate-200 text-xs block">Post Rapid Emergency Note</span>
             <div className="flex gap-2">
               <input
                 type="text"
@@ -701,7 +701,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                 value={updateMessage}
                 onChange={(e) => setUpdateMessage(e.target.value)}
                 disabled={postingUpdate}
-                className="flex-1 px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="flex-1 px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
               <button
                 type="submit"
@@ -717,25 +717,25 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
               </button>
             </div>
             <div className="flex flex-wrap gap-1.5 text-[11px]">
-              <span className="text-slate-400">Quick Tags:</span>
+              <span className="text-slate-400 dark:text-slate-500">Quick Tags:</span>
               <button
                 type="button"
                 onClick={() => setUpdateMessage('[Status Update]: Resident stable and accompanied.')}
-                className="px-2 py-0.5 bg-white border border-slate-200 hover:bg-slate-100 rounded text-slate-600"
+                className="px-2 py-0.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded text-slate-600 dark:text-slate-300"
               >
                 + Stable
               </button>
               <button
                 type="button"
                 onClick={() => setUpdateMessage('[Access Note]: Security gate notified for rapid ambulance entry.')}
-                className="px-2 py-0.5 bg-white border border-slate-200 hover:bg-slate-100 rounded text-slate-600"
+                className="px-2 py-0.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded text-slate-600 dark:text-slate-300"
               >
                 + Gate Access
               </button>
               <button
                 type="button"
                 onClick={() => setUpdateMessage('[Medical ETA]: Paramedic first-responder arriving in 3 mins.')}
-                className="px-2 py-0.5 bg-white border border-slate-200 hover:bg-slate-100 rounded text-slate-600"
+                className="px-2 py-0.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded text-slate-600 dark:text-slate-300"
               >
                 + Medical ETA
               </button>
@@ -745,21 +745,21 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
           {/* Response Updates Feed */}
           <div className="space-y-2.5 pt-2">
             <div className="flex items-center justify-between">
-              <h4 className="font-bold text-slate-800 text-xs uppercase tracking-wider">
+              <h4 className="font-bold text-slate-800 dark:text-slate-200 text-xs uppercase tracking-wider">
                 Recent Operational Updates ({responseUpdates.length})
               </h4>
             </div>
 
             {loadingUpdates ? (
-              <div className="p-8 text-center text-slate-400">
-                <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2 text-slate-400" />
+              <div className="p-8 text-center text-slate-400 dark:text-slate-500">
+                <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2 text-slate-400 dark:text-slate-500" />
                 <span>Loading operational updates...</span>
               </div>
             ) : responseUpdates.length === 0 ? (
-              <div className="p-8 text-center bg-slate-50 rounded-xl border border-dashed border-slate-200 space-y-2">
-                <Radio className="w-8 h-8 text-slate-300 mx-auto" />
-                <p className="font-semibold text-slate-700">No Operational Updates Yet</p>
-                <p className="text-slate-400 max-w-sm mx-auto text-[11px]">
+              <div className="p-8 text-center bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-dashed border-slate-200 dark:border-slate-800 space-y-2">
+                <Radio className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />
+                <p className="font-semibold text-slate-700 dark:text-slate-300">No Operational Updates Yet</p>
+                <p className="text-slate-400 dark:text-slate-500 max-w-sm mx-auto text-[11px]">
                   Emergency responder notes, security desk broadcasts, and resident situation updates will appear here.
                 </p>
               </div>
@@ -769,14 +769,14 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                   const role = (item.author_role || '').toUpperCase();
                   const roleBadgeClass =
                     role === 'SECURITY_STAFF' || role.includes('SECURITY')
-                      ? 'bg-purple-100 text-purple-900 border-purple-200'
+                      ? 'bg-purple-100 dark:bg-purple-950/40 text-purple-900 dark:text-purple-300 border-purple-200 dark:border-purple-800'
                       : role === 'VOLUNTEER'
-                      ? 'bg-emerald-100 text-emerald-900 border-emerald-200'
+                      ? 'bg-emerald-100 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
                       : role === 'PRIMARY_GUARDIAN' || role === 'SECONDARY_GUARDIAN' || role.includes('GUARDIAN')
-                      ? 'bg-indigo-100 text-indigo-900 border-indigo-200'
+                      ? 'bg-indigo-100 dark:bg-indigo-950/40 text-indigo-900 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800'
                       : role === 'RESIDENT'
-                      ? 'bg-blue-100 text-blue-900 border-blue-200'
-                      : 'bg-slate-100 text-slate-800 border-slate-200';
+                      ? 'bg-blue-100 dark:bg-blue-950/40 text-blue-900 dark:text-blue-300 border-blue-200 dark:border-blue-800'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-300 border-slate-200 dark:border-slate-700';
 
                   const formattedTime = (() => {
                     try {
@@ -790,25 +790,25 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                   return (
                     <div
                       key={item.id}
-                      className="p-3.5 bg-slate-50 hover:bg-slate-100/70 transition-colors border border-slate-200 rounded-xl space-y-1.5"
+                      className="p-3.5 bg-slate-50 dark:bg-slate-800/40 hover:bg-slate-100/70 dark:hover:bg-slate-800 transition-colors border border-slate-200 dark:border-slate-800 rounded-xl space-y-1.5"
                     >
                       <div className="flex items-center justify-between text-[11px] gap-2">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="font-bold text-slate-900">{item.author_name}</span>
+                          <span className="font-bold text-slate-900 dark:text-slate-100">{item.author_name}</span>
                           <span className={`px-2 py-0.5 rounded font-bold text-[10px] border ${roleBadgeClass}`}>
                             {item.author_role_display || item.author_role || 'Responder'}
                           </span>
                           {item.incident_id && (
-                            <span className="text-[10px] text-slate-500 font-mono bg-white px-1.5 py-0.5 rounded border border-slate-200">
+                            <span className="text-[10px] text-slate-500 dark:text-slate-400 font-mono bg-white dark:bg-slate-800 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700">
                               #Inc-{item.incident_id}
                             </span>
                           )}
                         </div>
-                        <span className="text-slate-400 font-mono text-[10px] whitespace-nowrap">
+                        <span className="text-slate-400 dark:text-slate-500 font-mono text-[10px] whitespace-nowrap">
                           {formattedTime}
                         </span>
                       </div>
-                      <p className="text-slate-700 text-xs leading-relaxed">{item.message}</p>
+                      <p className="text-slate-700 dark:text-slate-300 text-xs leading-relaxed">{item.message}</p>
                     </div>
                   );
                 })}
@@ -820,38 +820,38 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
 
       {/* SUB-TAB 3: Display Communication History */}
       {activeTab === 'history' && (
-        <div className="space-y-4 bg-white border border-slate-200 rounded-2xl p-6 shadow-sm animate-fadeIn text-xs">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
+        <div className="space-y-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm animate-fadeIn text-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
             <div>
-              <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
-                <History className="w-4 h-4 text-purple-600" />
+              <h3 className="font-bold text-slate-900 dark:text-slate-100 text-sm flex items-center gap-2">
+                <History className="w-4 h-4 text-purple-600 dark:text-purple-400" />
                 <span>Contact Communication &amp; Dispatch History</span>
               </h3>
-              <p className="text-slate-500 text-[11px] mt-0.5">
+              <p className="text-slate-500 dark:text-slate-400 text-[11px] mt-0.5">
                 Audit trail of all emergency alert dispatches, SMS verifications, and guardian notifications.
               </p>
             </div>
 
             <div className="flex items-center gap-2">
-              <div className="flex bg-slate-100 p-0.5 rounded-lg text-[11px]">
+              <div className="flex bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg text-[11px]">
                 <button
                   type="button"
                   onClick={() => setHistoryFilter('ALL')}
-                  className={`px-2.5 py-1 rounded font-semibold ${historyFilter === 'ALL' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500'}`}
+                  className={`px-2.5 py-1 rounded font-semibold ${historyFilter === 'ALL' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs' : 'text-slate-500 dark:text-slate-400'}`}
                 >
                   All Logs
                 </button>
                 <button
                   type="button"
                   onClick={() => setHistoryFilter('ALERTS')}
-                  className={`px-2.5 py-1 rounded font-semibold ${historyFilter === 'ALERTS' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500'}`}
+                  className={`px-2.5 py-1 rounded font-semibold ${historyFilter === 'ALERTS' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs' : 'text-slate-500 dark:text-slate-400'}`}
                 >
                   Emergency Alerts
                 </button>
                 <button
                   type="button"
                   onClick={() => setHistoryFilter('VERIFICATION')}
-                  className={`px-2.5 py-1 rounded font-semibold ${historyFilter === 'VERIFICATION' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500'}`}
+                  className={`px-2.5 py-1 rounded font-semibold ${historyFilter === 'VERIFICATION' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs' : 'text-slate-500 dark:text-slate-400'}`}
                 >
                   SMS Verification
                 </button>
@@ -861,7 +861,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                 type="button"
                 onClick={loadCommunicationHistory}
                 disabled={historyLoading}
-                className="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg transition-colors"
+                className="p-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-lg transition-colors"
                 title="Refresh History"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${historyLoading ? 'animate-spin' : ''}`} />
@@ -870,15 +870,15 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
           </div>
 
           {historyLoading ? (
-            <div className="p-8 text-center text-slate-400">
-              <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2 text-slate-400" />
+            <div className="p-8 text-center text-slate-400 dark:text-slate-500">
+              <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2 text-slate-400 dark:text-slate-500" />
               <span>Loading communication audit trail...</span>
             </div>
           ) : filteredHistory.length === 0 ? (
-            <div className="p-8 text-center bg-slate-50 rounded-xl border border-dashed border-slate-200 space-y-2">
-              <History className="w-8 h-8 text-slate-300 mx-auto" />
-              <p className="font-semibold text-slate-700">No Communication Records Found</p>
-              <p className="text-slate-400 max-w-sm mx-auto text-[11px]">
+            <div className="p-8 text-center bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-dashed border-slate-200 dark:border-slate-800 space-y-2">
+              <History className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />
+              <p className="font-semibold text-slate-700 dark:text-slate-300">No Communication Records Found</p>
+              <p className="text-slate-400 dark:text-slate-500 max-w-sm mx-auto text-[11px]">
                 Emergency alert notifications and phone verification attempts will appear here with delivery timestamps.
               </p>
             </div>
@@ -886,7 +886,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                  <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                     <th className="py-2.5 px-3">Recipient &amp; Phone</th>
                     <th className="py-2.5 px-3">Channel</th>
                     <th className="py-2.5 px-3">Alert / Event</th>
@@ -894,36 +894,36 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                     <th className="py-2.5 px-3 text-right">Timestamp</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 text-xs">
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
                   {filteredHistory.map((item) => (
-                    <tr key={item.id} className="hover:bg-slate-50/70 transition-colors">
+                    <tr key={item.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/50 transition-colors">
                       <td className="py-3 px-3">
-                        <div className="font-bold text-slate-900">{item.target_name}</div>
-                        <div className="text-[11px] text-slate-500 font-mono">{item.target_phone}</div>
+                        <div className="font-bold text-slate-900 dark:text-slate-100">{item.target_name}</div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">{item.target_phone}</div>
                       </td>
                       <td className="py-3 px-3">
-                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
                           {item.channel}
                         </span>
                       </td>
                       <td className="py-3 px-3 max-w-xs">
-                        <div className="font-semibold text-slate-800">{item.title}</div>
-                        <div className="text-[11px] text-slate-500 truncate">{item.message}</div>
+                        <div className="font-semibold text-slate-800 dark:text-slate-200">{item.title}</div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{item.message}</div>
                       </td>
                       <td className="py-3 px-3">
                         <span
                           className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${
                             item.status === 'DELIVERED' || item.status === 'ACKNOWLEDGED'
-                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                              ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
                               : item.status === 'FAILED'
-                              ? 'bg-red-50 text-red-800 border-red-200'
-                              : 'bg-blue-50 text-blue-800 border-blue-200'
+                              ? 'bg-red-50 dark:bg-red-950/40 text-red-800 dark:text-red-300 border-red-200 dark:border-red-800'
+                              : 'bg-blue-50 dark:bg-blue-950/40 text-blue-800 dark:text-blue-300 border-blue-200 dark:border-blue-800'
                           }`}
                         >
                           {item.status}
                         </span>
                       </td>
-                      <td className="py-3 px-3 text-right font-mono text-[11px] text-slate-500">
+                      <td className="py-3 px-3 text-right font-mono text-[11px] text-slate-500 dark:text-slate-400">
                         {new Date(item.timestamp).toLocaleString([], {
                           dateStyle: 'short',
                           timeStyle: 'short',
@@ -940,18 +940,18 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
 
       {/* SUB-TAB 4: Printable Emergency Reference Card */}
       {activeTab === 'emergency_card' && (
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-6 animate-fadeIn">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-6 animate-fadeIn">
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
             <div>
-              <h3 className="font-bold text-slate-900 text-base">Printable Emergency Information Card</h3>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <h3 className="font-bold text-slate-900 dark:text-slate-100 text-base">Printable Emergency Information Card</h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 Print this card to stick on your refrigerator or keep by your entrance door for quick emergency access.
               </p>
             </div>
             <button
               type="button"
               onClick={() => window.print()}
-              className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm"
+              className="px-4 py-2 bg-slate-900 dark:bg-slate-100 hover:bg-slate-800 dark:hover:bg-white text-white dark:text-slate-900 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm"
             >
               <Printer className="w-4 h-4" />
               <span>Print Emergency Sheet</span>
@@ -959,65 +959,65 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
           </div>
 
           {/* Styled Physical Emergency Sheet */}
-          <div className="p-6 bg-slate-50 border-2 border-slate-800 rounded-2xl space-y-6 max-w-2xl mx-auto">
-            <div className="flex items-center justify-between border-b-2 border-slate-800 pb-3">
+          <div className="p-6 bg-slate-50 dark:bg-slate-950 border-2 border-slate-800 dark:border-slate-600 rounded-2xl space-y-6 max-w-2xl mx-auto">
+            <div className="flex items-center justify-between border-b-2 border-slate-800 dark:border-slate-600 pb-3">
               <div>
-                <span className="text-[10px] font-black tracking-widest text-red-600 uppercase">Emergency Safety Record</span>
-                <h3 className="text-xl font-black text-slate-900">{currentUser.society_name || 'Palm Meadows Estates'}</h3>
+                <span className="text-[10px] font-black tracking-widest text-red-600 dark:text-red-400 uppercase">Emergency Safety Record</span>
+                <h3 className="text-xl font-black text-slate-900 dark:text-slate-100">{currentUser.society_name || 'Palm Meadows Estates'}</h3>
               </div>
               <div className="text-right">
-                <span className="text-xs font-bold text-slate-600">Unit:</span>
-                <span className="text-lg font-black text-slate-900 ml-1.5">{currentUser.flat_display || currentUser.flat_number || currentUser.resident_profile?.flat_display || currentUser.resident_profile?.flat_number || 'Resident'}</span>
+                <span className="text-xs font-bold text-slate-600 dark:text-slate-400">Unit:</span>
+                <span className="text-lg font-black text-slate-900 dark:text-slate-100 ml-1.5">{currentUser.flat_display || currentUser.flat_number || currentUser.resident_profile?.flat_display || currentUser.resident_profile?.flat_number || 'Resident'}</span>
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-4 text-xs">
               <div>
-                <span className="text-slate-400 font-semibold block text-[11px]">Resident Name:</span>
-                <span className="font-bold text-slate-900 text-sm">{currentUser.first_name} {currentUser.last_name || currentUser.username}</span>
+                <span className="text-slate-400 dark:text-slate-500 font-semibold block text-[11px]">Resident Name:</span>
+                <span className="font-bold text-slate-900 dark:text-slate-100 text-sm">{currentUser.first_name} {currentUser.last_name || currentUser.username}</span>
               </div>
               <div>
-                <span className="text-slate-400 font-semibold block text-[11px]">Primary Contact Phone:</span>
-                <span className="font-mono font-bold text-slate-900 text-sm">{currentUser.phone_number || '+91 98765 43210'}</span>
+                <span className="text-slate-400 dark:text-slate-500 font-semibold block text-[11px]">Primary Contact Phone:</span>
+                <span className="font-mono font-bold text-slate-900 dark:text-slate-100 text-sm">{currentUser.phone_number || '+91 98765 43210'}</span>
               </div>
             </div>
 
-            <div className="space-y-3 pt-2 border-t border-slate-200">
-              <span className="font-bold text-slate-900 uppercase tracking-wider text-[11px] block text-red-600">
+            <div className="space-y-3 pt-2 border-t border-slate-200 dark:border-slate-800">
+              <span className="font-bold uppercase tracking-wider text-[11px] block text-red-600 dark:text-red-400">
                 1. Configured Family Guardians (Tier 1 &amp; Tier 2)
               </span>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                <div className="p-3 bg-white border border-slate-200 rounded-xl">
-                  <span className="text-[10px] font-bold text-red-600 uppercase">Tier 1 Primary Guardian</span>
-                  <div className="font-bold text-slate-900 text-sm mt-0.5">{primaryContacts[0]?.name || 'Not Configured'}</div>
-                  <div className="font-mono text-slate-600 text-xs">{primaryContacts[0]?.phone_number || '-'}</div>
-                  <div className="text-[11px] text-slate-400">{primaryContacts[0]?.relationship}</div>
+                <div className="p-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl">
+                  <span className="text-[10px] font-bold text-red-600 dark:text-red-400 uppercase">Tier 1 Primary Guardian</span>
+                  <div className="font-bold text-slate-900 dark:text-slate-100 text-sm mt-0.5">{primaryContacts[0]?.name || 'Not Configured'}</div>
+                  <div className="font-mono text-slate-600 dark:text-slate-400 text-xs">{primaryContacts[0]?.phone_number || '-'}</div>
+                  <div className="text-[11px] text-slate-400 dark:text-slate-500">{primaryContacts[0]?.relationship}</div>
                 </div>
-                <div className="p-3 bg-white border border-slate-200 rounded-xl">
-                  <span className="text-[10px] font-bold text-amber-600 uppercase">Tier 2 Secondary Guardian</span>
-                  <div className="font-bold text-slate-900 text-sm mt-0.5">{secondaryContacts[0]?.name || 'Not Configured'}</div>
-                  <div className="font-mono text-slate-600 text-xs">{secondaryContacts[0]?.phone_number || '-'}</div>
-                  <div className="text-[11px] text-slate-400">{secondaryContacts[0]?.relationship}</div>
+                <div className="p-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl">
+                  <span className="text-[10px] font-bold text-amber-600 dark:text-amber-400 uppercase">Tier 2 Secondary Guardian</span>
+                  <div className="font-bold text-slate-900 dark:text-slate-100 text-sm mt-0.5">{secondaryContacts[0]?.name || 'Not Configured'}</div>
+                  <div className="font-mono text-slate-600 dark:text-slate-400 text-xs">{secondaryContacts[0]?.phone_number || '-'}</div>
+                  <div className="text-[11px] text-slate-400 dark:text-slate-500">{secondaryContacts[0]?.relationship}</div>
                 </div>
               </div>
             </div>
 
-            <div className="space-y-2 pt-2 border-t border-slate-200">
-              <span className="font-bold text-slate-900 uppercase tracking-wider text-[11px] block text-blue-600">
+            <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+              <span className="font-bold uppercase tracking-wider text-[11px] block text-blue-600 dark:text-blue-400">
                 2. Immediate Public Emergency Hotlines
               </span>
               <div className="grid grid-cols-3 gap-2 text-center text-xs">
-                <div className="p-2.5 bg-red-50 border border-red-200 rounded-xl">
-                  <span className="text-[10px] font-bold text-red-700 block">Ambulance</span>
-                  <span className="font-black text-red-900 text-base font-mono">108</span>
+                <div className="p-2.5 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 rounded-xl">
+                  <span className="text-[10px] font-bold text-red-700 dark:text-red-300 block">Ambulance</span>
+                  <span className="font-black text-red-900 dark:text-red-200 text-base font-mono">108</span>
                 </div>
-                <div className="p-2.5 bg-blue-50 border border-blue-200 rounded-xl">
-                  <span className="text-[10px] font-bold text-blue-700 block">Police</span>
-                  <span className="font-black text-blue-900 text-base font-mono">112</span>
+                <div className="p-2.5 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 rounded-xl">
+                  <span className="text-[10px] font-bold text-blue-700 dark:text-blue-300 block">Police</span>
+                  <span className="font-black text-blue-900 dark:text-blue-200 text-base font-mono">112</span>
                 </div>
-                <div className="p-2.5 bg-purple-50 border border-purple-200 rounded-xl">
-                  <span className="text-[10px] font-bold text-purple-700 block">Society Desk</span>
-                  <span className="font-black text-purple-900 text-xs font-mono">{currentUser.resident_profile?.society_details?.emergency_desk_phone || '+91 98765 43300'}</span>
+                <div className="p-2.5 bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 rounded-xl">
+                  <span className="text-[10px] font-bold text-purple-700 dark:text-purple-300 block">Society Desk</span>
+                  <span className="font-black text-purple-900 dark:text-purple-200 text-xs font-mono">{currentUser.resident_profile?.society_details?.emergency_desk_phone || '+91 98765 43300'}</span>
                 </div>
               </div>
             </div>
@@ -1028,32 +1028,32 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
       {/* Add Contact Modal */}
       {showAddModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 dark:border-slate-800 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
               <div>
-                <h3 className="font-bold text-slate-900 text-base">Add Emergency Contact</h3>
-                <p className="text-[11px] text-slate-500 mt-0.5">
+                <h3 className="font-bold text-slate-900 dark:text-slate-100 text-base">Add Emergency Contact</h3>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                   Add an additional contact to your residential emergency roster.
                 </p>
               </div>
               <button
                 onClick={() => setShowAddModal(false)}
-                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500 transition-colors"
+                className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center text-slate-500 dark:text-slate-400 transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {addError && (
-              <div className="p-3 bg-red-50 border border-red-200 text-red-800 rounded-xl text-xs font-semibold flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+              <div className="p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-800 dark:text-red-300 rounded-xl text-xs font-semibold flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />
                 <span>{addError}</span>
               </div>
             )}
 
             <form onSubmit={handleAddContact} className="space-y-3.5 text-xs">
               <div>
-                <label className="font-bold text-slate-700 block mb-1">
+                <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
                   Full Name <span className="text-red-500">*</span>
                 </label>
                 <input
@@ -1062,12 +1062,12 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="e.g. Ramesh Rao, Dr. Sanjay Sen"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-900 font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-slate-900 dark:text-slate-100 font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 placeholder:text-slate-400 dark:placeholder:text-slate-500"
                 />
               </div>
 
               <div>
-                <label className="font-bold text-slate-700 block mb-1">
+                <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
                   Relationship <span className="text-red-500">*</span>
                 </label>
                 <input
@@ -1076,12 +1076,12 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                   value={relationship}
                   onChange={(e) => setRelationship(e.target.value)}
                   placeholder="e.g. Neighbor, Building Warden, Physician, Friend"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-900 font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-slate-900 dark:text-slate-100 font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 placeholder:text-slate-400 dark:placeholder:text-slate-500"
                 />
               </div>
 
               <div>
-                <label className="font-bold text-slate-700 block mb-1">
+                <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
                   Mobile / Emergency Phone Number <span className="text-red-500">*</span>
                 </label>
                 <input
@@ -1090,32 +1090,32 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="e.g. +91 98765 43210 or 9876543210"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-900 font-mono font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-slate-900 dark:text-slate-100 font-mono font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 placeholder:text-slate-400 dark:placeholder:text-slate-500"
                 />
-                <p className="text-[10px] text-slate-400 mt-1">
+                <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-1">
                   Must be unique across your emergency contacts roster.
                 </p>
               </div>
 
               <div>
-                <label className="font-bold text-slate-700 block mb-1">
-                  Email Address <span className="text-slate-400 font-normal">(Optional)</span>
+                <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                  Email Address <span className="text-slate-400 dark:text-slate-500 font-normal">(Optional)</span>
                 </label>
                 <input
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="e.g. contact@example.com"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 placeholder:text-slate-400 dark:placeholder:text-slate-500"
                 />
               </div>
 
               <div>
-                <label className="font-bold text-slate-700 block mb-1">Priority Escalation Tier</label>
+                <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Priority Escalation Tier</label>
                 <select
                   value={priorityTier}
                   onChange={(e) => setPriorityTier(e.target.value as PriorityTier)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 font-semibold"
+                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 font-semibold"
                 >
                   <option value="EMERGENCY">Emergency Contact (Tier 3 - Backup Roster Contact)</option>
                   <option value="PRIMARY" disabled={primaryContacts.length > 0}>
@@ -1127,18 +1127,18 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                 </select>
               </div>
 
-              <div className="flex gap-2 pt-3 border-t border-slate-100">
+              <div className="flex gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => setShowAddModal(false)}
-                  className="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-700 font-semibold hover:bg-slate-50 transition-colors"
+                  className="flex-1 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={addLoading}
-                  className="flex-1 py-2.5 rounded-xl bg-slate-900 text-white font-bold hover:bg-slate-800 disabled:opacity-50 transition-colors flex items-center justify-center gap-1.5"
+                  className="flex-1 py-2.5 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 font-bold hover:bg-slate-800 dark:hover:bg-white disabled:opacity-50 transition-colors flex items-center justify-center gap-1.5"
                 >
                   {addLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
                   <span>Save Contact</span>
@@ -1152,35 +1152,35 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
       {/* Edit Contact Modal */}
       {editingContact && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 dark:border-slate-800 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
               <div>
-                <h3 className="font-bold text-slate-900 text-base">Edit Emergency Contact</h3>
-                <p className="text-[11px] text-slate-500 mt-0.5">
+                <h3 className="font-bold text-slate-900 dark:text-slate-100 text-base">Edit Emergency Contact</h3>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                   Update details for {editingContact.name} ({editingContact.tier_display || 'Backup Contact'}).
                 </p>
               </div>
               <button
                 onClick={() => setEditingContact(null)}
-                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500 transition-colors"
+                className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center text-slate-500 dark:text-slate-400 transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {editError && (
-              <div className="p-3 bg-red-50 border border-red-200 text-red-800 rounded-xl text-xs font-semibold flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+              <div className="p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-800 dark:text-red-300 rounded-xl text-xs font-semibold flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />
                 <span>{editError}</span>
               </div>
             )}
 
             {editingContact.priority_tier !== 'EMERGENCY' && (
-              <div className="p-3 bg-amber-50 border border-amber-200 text-amber-900 rounded-xl text-xs flex items-start gap-2">
-                <Shield className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <div className="p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-300 rounded-xl text-xs flex items-start gap-2">
+                <Shield className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                 <div>
                   <span className="font-bold">Guardian Escalation Protection</span>
-                  <p className="mt-0.5 text-amber-800 text-[11px] leading-relaxed">
+                  <p className="mt-0.5 text-amber-800 dark:text-amber-300 text-[11px] leading-relaxed">
                     This contact is assigned to {editingContact.tier_display || 'Guardian Tier'}. Tier escalation settings are preserved. If you update the phone number, OTP re-verification will be required for the new number.
                   </p>
                 </div>
@@ -1189,7 +1189,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
 
             <form onSubmit={handleEditContact} className="space-y-3.5 text-xs">
               <div>
-                <label className="font-bold text-slate-700 block mb-1">
+                <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
                   Full Name <span className="text-red-500">*</span>
                 </label>
                 <input
@@ -1197,12 +1197,12 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                   required
                   value={editName}
                   onChange={(e) => setEditName(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-900 font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-slate-900 dark:text-slate-100 font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
 
               <div>
-                <label className="font-bold text-slate-700 block mb-1">
+                <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
                   Relationship <span className="text-red-500">*</span>
                 </label>
                 <input
@@ -1210,12 +1210,12 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                   required
                   value={editRelationship}
                   onChange={(e) => setEditRelationship(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-900 font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-slate-900 dark:text-slate-100 font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
 
               <div>
-                <label className="font-bold text-slate-700 block mb-1">
+                <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
                   Mobile / Emergency Phone Number <span className="text-red-500">*</span>
                 </label>
                 <input
@@ -1223,27 +1223,27 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                   required
                   value={editPhone}
                   onChange={(e) => setEditPhone(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-900 font-mono font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-slate-900 dark:text-slate-100 font-mono font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
 
               <div>
-                <label className="font-bold text-slate-700 block mb-1">
-                  Email Address <span className="text-slate-400 font-normal">(Optional)</span>
+                <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                  Email Address <span className="text-slate-400 dark:text-slate-500 font-normal">(Optional)</span>
                 </label>
                 <input
                   type="email"
                   value={editEmail}
                   onChange={(e) => setEditEmail(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
 
-              <div className="flex gap-2 pt-3 border-t border-slate-100">
+              <div className="flex gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => setEditingContact(null)}
-                  className="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-700 font-semibold hover:bg-slate-50 transition-colors"
+                  className="flex-1 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
                 >
                   Cancel
                 </button>
@@ -1264,36 +1264,36 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
       {/* Verify Code Modal */}
       {showVerifyModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 space-y-4 text-xs">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 dark:border-slate-800 space-y-4 text-xs">
             <div className="flex items-center justify-between">
-              <h3 className="font-bold text-slate-900 text-base">Verify Emergency Contact</h3>
+              <h3 className="font-bold text-slate-900 dark:text-slate-100 text-base">Verify Emergency Contact</h3>
               <button
                 onClick={() => setShowVerifyModal(null)}
-                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500 transition-colors"
+                className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center text-slate-500 dark:text-slate-400 transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <p className="text-slate-600">
-              A 6-digit confirmation code was dispatched to <strong>{showVerifyModal.phone_number}</strong>.
+            <p className="text-slate-600 dark:text-slate-300">
+              A 6-digit confirmation code was dispatched to <strong className="text-slate-800 dark:text-slate-200">{showVerifyModal.phone_number}</strong>.
             </p>
 
             {verifyMessage && (
-              <p className="p-3 bg-blue-50 text-blue-800 border border-blue-200 rounded-xl font-medium">
+              <p className="p-3 bg-blue-50 dark:bg-blue-950/40 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-800 rounded-xl font-medium">
                 {verifyMessage}
               </p>
             )}
 
             {verifyError && (
-              <p className="p-3 bg-red-50 text-red-800 border border-red-200 rounded-xl font-medium">
+              <p className="p-3 bg-red-50 dark:bg-red-950/40 text-red-800 dark:text-red-300 border border-red-200 dark:border-red-800 rounded-xl font-medium">
                 {verifyError}
               </p>
             )}
 
             <form onSubmit={handleVerifySubmit} className="space-y-3">
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">Enter 6-Digit Code</label>
+                <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Enter 6-Digit Code</label>
                 <input
                   type="text"
                   maxLength={6}
@@ -1301,7 +1301,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                   value={verificationCode}
                   onChange={(e) => setVerificationCode(e.target.value)}
                   placeholder="123456"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2 text-center text-lg font-mono tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2 text-center text-lg font-mono tracking-widest text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
 
@@ -1309,7 +1309,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowVerifyModal(null)}
-                  className="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-700 font-semibold"
+                  className="flex-1 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-semibold hover:bg-slate-50 dark:hover:bg-slate-800"
                 >
                   Cancel
                 </button>
@@ -1328,20 +1328,20 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
       {/* Delete Confirmation Modal */}
       {deleteConfirmContact && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-100 space-y-4 text-center">
-            <div className="w-12 h-12 rounded-full bg-red-50 border border-red-200 flex items-center justify-center mx-auto text-red-600">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-100 dark:border-slate-800 space-y-4 text-center">
+            <div className="w-12 h-12 rounded-full bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 flex items-center justify-center mx-auto text-red-600 dark:text-red-400">
               <Trash2 className="w-6 h-6" />
             </div>
             <div>
-              <h3 className="font-bold text-slate-900 text-base">Remove from Roster?</h3>
-              <p className="text-xs text-slate-500 mt-1">
-                Are you sure you want to remove <strong>{deleteConfirmContact.name}</strong> ({deleteConfirmContact.phone_number}) from your emergency contacts roster?
+              <h3 className="font-bold text-slate-900 dark:text-slate-100 text-base">Remove from Roster?</h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                Are you sure you want to remove <strong className="text-slate-800 dark:text-slate-200">{deleteConfirmContact.name}</strong> ({deleteConfirmContact.phone_number}) from your emergency contacts roster?
               </p>
             </div>
             <div className="flex gap-2 pt-2 text-xs">
               <button
                 onClick={() => setDeleteConfirmContact(null)}
-                className="flex-1 py-2 rounded-xl border border-slate-200 text-slate-700 font-semibold hover:bg-slate-50 transition-colors"
+                className="flex-1 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
               >
                 Cancel
               </button>
@@ -1379,20 +1379,20 @@ const ContactCard: React.FC<ContactCardProps> = ({
   return (
     <div
       onClick={onEdit}
-      className={`bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3 transition-all ${
-        onEdit ? 'hover:border-slate-300 hover:shadow-md cursor-pointer' : ''
+      className={`bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-3 transition-all ${
+        onEdit ? 'hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-md cursor-pointer' : ''
       }`}
     >
       <div className="flex items-start justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <h4 className="font-bold text-slate-900 text-sm">{contact.name}</h4>
+            <h4 className="font-bold text-slate-900 dark:text-slate-100 text-sm">{contact.name}</h4>
             {isGuardian && (
               <span
                 className={`text-[10px] font-bold px-2 py-0.5 rounded-full border flex items-center gap-1 ${
                   contact.priority_tier === 'PRIMARY'
-                    ? 'text-red-700 bg-red-50 border-red-200'
-                    : 'text-amber-700 bg-amber-50 border-amber-200'
+                    ? 'text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-800'
+                    : 'text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800'
                 }`}
               >
                 <Shield className="w-2.5 h-2.5" />
@@ -1400,7 +1400,7 @@ const ContactCard: React.FC<ContactCardProps> = ({
               </span>
             )}
           </div>
-          <p className="text-xs text-slate-500 mt-0.5">{contact.relationship}</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{contact.relationship}</p>
         </div>
 
         <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
@@ -1410,10 +1410,10 @@ const ContactCard: React.FC<ContactCardProps> = ({
                 <button
                   type="button"
                   onClick={onNavigateGuardians}
-                  className="text-[11px] font-semibold text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-2.5 py-1 rounded-lg flex items-center gap-1 transition-colors"
+                  className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/40 border border-blue-200 dark:border-blue-800 px-2.5 py-1 rounded-lg flex items-center gap-1 transition-colors"
                   title="Manage in Guardians & Escalation"
                 >
-                  <Shield className="w-3 h-3 text-blue-600" />
+                  <Shield className="w-3 h-3 text-blue-600 dark:text-blue-400" />
                   <span>Escalation</span>
                   <ChevronRight className="w-3 h-3" />
                 </button>
@@ -1422,7 +1422,7 @@ const ContactCard: React.FC<ContactCardProps> = ({
                 <button
                   type="button"
                   onClick={onEdit}
-                  className="text-slate-400 hover:text-blue-600 transition-colors p-1.5 rounded-lg hover:bg-blue-50"
+                  className="text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors p-1.5 rounded-lg hover:bg-blue-50 dark:hover:bg-slate-800"
                   title="Edit Guardian Details"
                 >
                   <Edit2 className="w-3.5 h-3.5" />
@@ -1435,7 +1435,7 @@ const ContactCard: React.FC<ContactCardProps> = ({
                 <button
                   type="button"
                   onClick={onEdit}
-                  className="text-slate-400 hover:text-blue-600 transition-colors p-1 rounded-lg hover:bg-blue-50"
+                  className="text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors p-1 rounded-lg hover:bg-blue-50 dark:hover:bg-slate-800"
                   title="Edit Contact"
                 >
                   <Edit2 className="w-3.5 h-3.5" />
@@ -1445,7 +1445,7 @@ const ContactCard: React.FC<ContactCardProps> = ({
                 <button
                   type="button"
                   onClick={onDelete}
-                  className="text-slate-400 hover:text-red-600 transition-colors p-1 rounded-lg hover:bg-red-50"
+                  className="text-slate-400 hover:text-red-600 dark:hover:text-red-400 transition-colors p-1 rounded-lg hover:bg-red-50 dark:hover:bg-slate-800"
                   title="Delete Contact"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
@@ -1456,23 +1456,23 @@ const ContactCard: React.FC<ContactCardProps> = ({
         </div>
       </div>
 
-      <div className="space-y-1 text-xs text-slate-700 font-mono">
+      <div className="space-y-1 text-xs text-slate-700 dark:text-slate-300 font-mono">
         <div className="flex items-center gap-2">
-          <Phone className="w-3.5 h-3.5 text-slate-400" />
+          <Phone className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
           <span>{contact.phone_number}</span>
         </div>
         {contact.email && (
-          <div className="flex items-center gap-2 text-slate-500">
-            <Mail className="w-3.5 h-3.5 text-slate-400" />
+          <div className="flex items-center gap-2 text-slate-500 dark:text-slate-400">
+            <Mail className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
             <span className="font-sans truncate">{contact.email}</span>
           </div>
         )}
       </div>
 
-      <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
+      <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
         {contact.is_verified ? (
-          <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full flex items-center gap-1">
-            <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+          <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5 rounded-full flex items-center gap-1">
+            <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
             Verified Caregiver
           </span>
         ) : (
@@ -1482,14 +1482,14 @@ const ContactCard: React.FC<ContactCardProps> = ({
               e.stopPropagation();
               onVerify();
             }}
-            className="text-[11px] font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 px-2.5 py-1 rounded-full flex items-center gap-1 transition-colors"
+            className="text-[11px] font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/40 border border-amber-200 dark:border-amber-800 px-2.5 py-1 rounded-full flex items-center gap-1 transition-colors"
           >
             <KeyRound className="w-3 h-3" />
             Verify with OTP Code
           </button>
         )}
 
-        <span className="text-[10px] text-slate-400 font-mono">
+        <span className="text-[10px] text-slate-400 dark:text-slate-500 font-mono">
           Added {new Date(contact.created_at).toLocaleDateString()}
         </span>
       </div>

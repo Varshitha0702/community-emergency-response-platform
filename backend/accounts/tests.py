@@ -957,6 +957,163 @@ class SecurityPersonnelRegistrationAPITests(APITestCase):
         self.assertIn(res_anon.status_code, [status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN])
 
 
+class SocietyAdminProvisioningTests(APITestCase):
+    """
+    Comprehensive tests for management-authorized Society Admin provisioning workflow.
+    Ensures:
+      - Authenticated PLATFORM_ADMIN can provision Society Admin accounts (HTTP 201).
+      - Society Admin accounts receive primary_role=SOCIETY_ADMIN and StaffProfile with staff_role=SOCIETY_ADMIN.
+      - Regular Society Admins CANNOT provision other Society Admins (HTTP 403).
+      - Residents, volunteers, and unauthenticated users are strictly rejected (HTTP 401 / 403).
+      - Field validations (unique username, email, phone, valid active society, min 8 char password) enforced.
+    """
+
+    def setUp(self):
+        self.society = Society.objects.create(
+            name="Palm Meadows Estates",
+            registration_code="SOC-ADM-001",
+            address_line1="Outer Ring Road",
+            city="Bengaluru",
+            state="Karnataka",
+            postal_code="560103",
+            emergency_desk_phone="+919876543210",
+            is_active=True
+        )
+        self.inactive_society = Society.objects.create(
+            name="Inactive Residency",
+            registration_code="SOC-INACT-001",
+            address_line1="Test Road",
+            city="Bengaluru",
+            state="Karnataka",
+            postal_code="560100",
+            emergency_desk_phone="+919876543200",
+            is_active=False
+        )
+
+        self.platform_admin = User.objects.create_user(
+            username="platform.manager",
+            email="platform@cerp.gov",
+            password="PlatformPassword123!",
+            primary_role=User.Role.PLATFORM_ADMIN,
+            phone_number="+919845010001"
+        )
+
+        self.society_admin = User.objects.create_user(
+            username="existing.admin",
+            email="existing.admin@example.com",
+            password="AdminPassword123!",
+            primary_role=User.Role.SOCIETY_ADMIN,
+            phone_number="+919845010002"
+        )
+        StaffProfile.objects.create(
+            user=self.society_admin,
+            society=self.society,
+            staff_role=StaffProfile.StaffRole.SOCIETY_ADMIN,
+            employee_id="ADM-EXISTING",
+            is_on_duty=True
+        )
+
+        self.resident = User.objects.create_user(
+            username="resident.user",
+            email="resident@example.com",
+            password="ResidentPass123!",
+            primary_role=User.Role.RESIDENT,
+            phone_number="+919845010003"
+        )
+
+        self.valid_payload = {
+            "username": "new.society.admin",
+            "email": "new.admin@example.com",
+            "password": "SecureAdminPassword123!",
+            "first_name": "Suresh",
+            "last_name": "Nair",
+            "phone_number": "+919845011111",
+            "society_id": self.society.id,
+            "employee_id": "ADM-001",
+        }
+
+    def test_authorized_platform_admin_can_provision_society_admin(self):
+        """Platform Admin can provision a new Society Admin account (HTTP 201)."""
+        self.client.force_authenticate(user=self.platform_admin)
+        res = self.client.post("/api/v1/auth/society-admin-register/", self.valid_payload, format='json')
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(res.data['username'], "new.society.admin")
+        self.assertEqual(res.data['primary_role'], "SOCIETY_ADMIN")
+
+        # Verify User model
+        user = User.objects.get(username="new.society.admin")
+        self.assertEqual(user.primary_role, User.Role.SOCIETY_ADMIN)
+        self.assertTrue(user.is_phone_verified)
+        self.assertTrue(user.check_password("SecureAdminPassword123!"))
+
+        # Verify StaffProfile model
+        self.assertTrue(hasattr(user, 'staff_profile'))
+        profile = user.staff_profile
+        self.assertEqual(profile.society, self.society)
+        self.assertEqual(profile.staff_role, StaffProfile.StaffRole.SOCIETY_ADMIN)
+        self.assertEqual(profile.employee_id, "ADM-001")
+        self.assertTrue(profile.is_on_duty)
+
+    def test_society_admin_cannot_provision_another_society_admin(self):
+        """Regular Society Admin cannot provision Society Admin accounts (HTTP 403 Forbidden)."""
+        self.client.force_authenticate(user=self.society_admin)
+        res = self.client.post("/api/v1/auth/society-admin-register/", self.valid_payload, format='json')
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_resident_cannot_provision_society_admin(self):
+        """Resident accounts cannot access Society Admin provisioning (HTTP 403 Forbidden)."""
+        self.client.force_authenticate(user=self.resident)
+        res = self.client.post("/api/v1/auth/society-admin-register/", self.valid_payload, format='json')
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_unauthenticated_request_rejected(self):
+        """Unauthenticated requests are rejected (HTTP 401 Unauthorized)."""
+        self.client.logout()
+        res = self.client.post("/api/v1/auth/society-admin-register/", self.valid_payload, format='json')
+        self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_provision_with_inactive_society_rejected(self):
+        """Provisioning for an inactive society is rejected with HTTP 400 Bad Request."""
+        self.client.force_authenticate(user=self.platform_admin)
+        payload = dict(self.valid_payload)
+        payload["society_id"] = self.inactive_society.id
+        res = self.client.post("/api/v1/auth/society-admin-register/", payload, format='json')
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("society_id", res.data)
+
+    def test_provision_duplicate_username_rejected(self):
+        """Duplicate username is rejected with HTTP 400 Bad Request."""
+        self.client.force_authenticate(user=self.platform_admin)
+        payload = dict(self.valid_payload)
+        payload["username"] = "existing.admin"  # Already exists
+        res = self.client.post("/api/v1/auth/society-admin-register/", payload, format='json')
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("username", res.data)
+
+    def test_provision_short_password_rejected(self):
+        """Password less than 8 characters is rejected with HTTP 400 Bad Request."""
+        self.client.force_authenticate(user=self.platform_admin)
+        payload = dict(self.valid_payload)
+        payload["password"] = "short"
+        res = self.client.post("/api/v1/auth/society-admin-register/", payload, format='json')
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("password", res.data)
+
+    def test_provision_auto_generates_employee_id_if_blank(self):
+        """When employee_id is blank, an administrative badge ID is auto-generated."""
+        self.client.force_authenticate(user=self.platform_admin)
+        payload = dict(self.valid_payload)
+        payload["username"] = "admin.auto.emp"
+        payload["email"] = "admin.auto@example.com"
+        payload["phone_number"] = "+919845022222"
+        del payload["employee_id"]
+
+        res = self.client.post("/api/v1/auth/society-admin-register/", payload, format='json')
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        user = User.objects.get(username="admin.auto.emp")
+        self.assertTrue(user.staff_profile.employee_id.startswith("ADM-SOC-ADM-001"))
+
+
 class ResidentialUnitManagementTests(APITestCase):
     """Tests for flat_number, flat_display serialization and residential unit configuration via PATCH /api/v1/auth/me/."""
 

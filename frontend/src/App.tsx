@@ -5,7 +5,7 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Header } from './components/Header';
-import { Sidebar } from './components/Sidebar';
+import { StickyBottomNav } from './components/StickyBottomNav';
 import { DashboardView } from './components/DashboardView';
 import { SOSEmergencyView } from './components/SOSEmergencyView';
 import { IncidentsView } from './components/IncidentsView';
@@ -16,11 +16,14 @@ import { CommunityRequestView } from './components/CommunityRequestView';
 import { NotificationsView } from './components/NotificationsView';
 import { ProfileView } from './components/ProfileView';
 import { AdminView } from './components/AdminView';
+import { SecurityDashboardView } from './components/SecurityDashboardView';
 import { EmergencyChatModule } from './components/EmergencyChatModule';
 import { AuthModal } from './components/AuthModal';
 import { OnboardingChecklist } from './components/OnboardingChecklist';
 import { OfflineBanner } from './components/OfflineBanner';
 import { PwaReloadPrompt } from './components/PwaReloadPrompt';
+import { LandingPage } from './components/LandingPage';
+import { ThemeProvider } from './context/ThemeContext';
 import {
   User,
   EmergencyContact,
@@ -29,7 +32,7 @@ import {
   CommunityAssistanceRequest,
 } from './types/api';
 import { apiService } from './services/api';
-import { emergencyAlarm } from './services/audio';
+import { emergencyAlarm, shouldTriggerEmergencySiren } from './services/audio';
 import {
   subscribeToCrossDeviceAlerts,
   validateFirestoreConnection,
@@ -81,7 +84,43 @@ export default function App() {
     return unsub;
   }, []);
 
-  const prevActiveIncidentCountRef = useRef<number>(0);
+  // Browser Navigation & Hash History Synchronization
+  const handleSelectTab = useCallback((tab: string) => {
+    setCurrentTab(tab);
+    if (typeof window !== 'undefined') {
+      window.history.pushState({ tab }, '', `#${tab}`);
+    }
+  }, []);
+
+  useEffect(() => {
+    const handlePopState = (event: PopStateEvent) => {
+      const hashTab = window.location.hash.replace(/^#/, '');
+      if (event.state?.tab) {
+        setCurrentTab(event.state.tab);
+      } else if (hashTab) {
+        setCurrentTab(hashTab);
+      } else {
+        setCurrentTab('dashboard');
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    if (typeof window !== 'undefined' && window.location.hash) {
+      const initialTab = window.location.hash.replace(/^#/, '');
+      if (initialTab) {
+        setCurrentTab(initialTab);
+      }
+    }
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  // Siren Tracking & Safety Controls (Prevents unwanted/duplicate siren playback)
+  const isInitialLoadRef = useRef<boolean>(true);
+  const knownIncidentIdsRef = useRef<Set<number>>(new Set());
+  const alertedIncidentIdsRef = useRef<Set<number>>(new Set());
+  const silencedIncidentIdsRef = useRef<Set<number>>(new Set());
+  const isAlarmPlayingRef = useRef<boolean>(false);
+  const currentUserRef = useRef<User | null>(null);
+  currentUserRef.current = currentUser;
 
   // Validate Firestore Connection on initial mount
   useEffect(() => {
@@ -91,29 +130,50 @@ export default function App() {
   }, []);
 
   // Real-time Firebase Cross-Device Sounding Listener
-  // Automatically triggers audio siren and high-priority visual alert across all devices when any resident triggers SOS
+  // Automatically triggers audio siren only for genuinely new incoming emergencies
   useEffect(() => {
     const unsubscribe = subscribeToCrossDeviceAlerts((alerts) => {
       setLiveFirebaseAlerts(alerts);
-      const activeSoundingAlert = alerts.find(
-        (a) => a.sound_alarm && (a.status === 'OPEN' || a.status === 'ACTIVE_RESPONSE')
-      );
+      const activeSoundingAlert = alerts.find((a) => {
+        if (!a.sound_alarm) return false;
+        return shouldTriggerEmergencySiren({
+          incident: {
+            id: a.incident_id,
+            status: a.status,
+            created_at: a.created_at,
+          },
+          currentUser: currentUserRef.current,
+          isInitialLoad: isInitialLoadRef.current,
+          knownIncidentIds: knownIncidentIdsRef.current,
+          alertedIncidentIds: alertedIncidentIdsRef.current,
+          silencedIncidentIds: silencedIncidentIdsRef.current,
+        });
+      });
 
       if (activeSoundingAlert) {
+        alertedIncidentIdsRef.current.add(activeSoundingAlert.incident_id);
         emergencyAlarm.unlockAudio();
         emergencyAlarm.playEmergencySiren();
         setIsAlarmPlaying(true);
+        isAlarmPlayingRef.current = true;
       } else {
         // If all active alerts have been silenced or resolved, mute siren
-        if (isAlarmPlaying) {
+        const anyActiveSounding = alerts.some(
+          (a) =>
+            a.sound_alarm &&
+            (a.status === 'OPEN' || a.status === 'ACTIVE_RESPONSE') &&
+            !silencedIncidentIdsRef.current.has(a.incident_id)
+        );
+        if (!anyActiveSounding && isAlarmPlayingRef.current) {
           emergencyAlarm.stopEmergencySiren();
           setIsAlarmPlaying(false);
+          isAlarmPlayingRef.current = false;
         }
       }
     });
 
     return () => unsubscribe();
-  }, [isAlarmPlaying]);
+  }, []);
 
   // Authoritative data refresh from real Django REST backend
   const refreshData = useCallback(async () => {
@@ -132,25 +192,58 @@ export default function App() {
       setNotifications(loadedNotifications);
       setSelectedIncident((prev) => (prev ? loadedIncidents.find((i) => i.id === prev.id) || prev : null));
 
-      const activeCount = loadedIncidents.filter(
+      const activeIncidents = loadedIncidents.filter(
         (i) => i.status === 'OPEN' || i.status === 'ACTIVE_RESPONSE'
-      ).length;
+      );
 
-      // Fallback sound trigger if Firebase is blocked by browser network policy
-      if (activeCount > prevActiveIncidentCountRef.current && activeCount > 0 && !isAlarmPlaying) {
-        emergencyAlarm.unlockAudio();
-        emergencyAlarm.playEmergencySiren();
-        setIsAlarmPlaying(true);
-      } else if (activeCount === 0 && isAlarmPlaying) {
+      if (isInitialLoadRef.current) {
+        // On initial app mount or login:
+        // Populate baseline of existing incident IDs so they NEVER trigger auto-siren.
+        activeIncidents.forEach((inc) => {
+          knownIncidentIdsRef.current.add(inc.id);
+        });
+        isInitialLoadRef.current = false;
         emergencyAlarm.stopEmergencySiren();
         setIsAlarmPlaying(false);
-      }
+        isAlarmPlayingRef.current = false;
+      } else {
+        // On subsequent polls or updates:
+        // Only trigger siren for a genuinely new incoming SOS incident
+        const genuinelyNewAlert = activeIncidents.find((inc) =>
+          shouldTriggerEmergencySiren({
+            incident: {
+              id: inc.id,
+              status: inc.status,
+              created_at: inc.created_at,
+              society: inc.society,
+            },
+            currentUser: currentUserRef.current,
+            isInitialLoad: false,
+            knownIncidentIds: knownIncidentIdsRef.current,
+            alertedIncidentIds: alertedIncidentIdsRef.current,
+            silencedIncidentIds: silencedIncidentIdsRef.current,
+          })
+        );
 
-      prevActiveIncidentCountRef.current = activeCount;
+        // Record all active incidents as known
+        activeIncidents.forEach((inc) => knownIncidentIdsRef.current.add(inc.id));
+
+        if (genuinelyNewAlert && !isAlarmPlayingRef.current) {
+          alertedIncidentIdsRef.current.add(genuinelyNewAlert.id);
+          emergencyAlarm.unlockAudio();
+          emergencyAlarm.playEmergencySiren();
+          setIsAlarmPlaying(true);
+          isAlarmPlayingRef.current = true;
+        } else if (activeIncidents.length === 0 && isAlarmPlayingRef.current) {
+          emergencyAlarm.stopEmergencySiren();
+          setIsAlarmPlaying(false);
+          isAlarmPlayingRef.current = false;
+        }
+      }
     } catch (err) {
       console.warn('[Sync] Could not refresh authoritative state:', err);
     }
-  }, [isAlarmPlaying]);
+  }, []);
 
   // Initial Auth Session Check
   useEffect(() => {
@@ -159,6 +252,11 @@ export default function App() {
       const user = await apiService.initSession();
       setCurrentUser(user);
       if (user) {
+        if (user.primary_role === 'SECURITY_STAFF') {
+          setCurrentTab('security-soc');
+        } else if (user.primary_role === 'SOCIETY_ADMIN' || user.primary_role === 'PLATFORM_ADMIN') {
+          setCurrentTab('admin');
+        }
         await refreshData();
       }
       setIsInitializing(false);
@@ -227,22 +325,33 @@ export default function App() {
   const handleLogout = () => {
     apiService.logout();
     setCurrentUser(null);
+    currentUserRef.current = null;
     setContacts([]);
     setIncidents([]);
     setCommunityRequests([]);
     setNotifications([]);
     setSelectedIncident(null);
+    isInitialLoadRef.current = true;
+    knownIncidentIdsRef.current.clear();
+    alertedIncidentIdsRef.current.clear();
+    silencedIncidentIdsRef.current.clear();
     emergencyAlarm.stopEmergencySiren();
     setIsAlarmPlaying(false);
+    isAlarmPlayingRef.current = false;
     setShowAuthModal(true);
     setAuthModalMode('login');
   };
 
   const handleSOSCreated = (newIncident: Incident) => {
+    knownIncidentIdsRef.current.add(newIncident.id);
+    alertedIncidentIdsRef.current.add(newIncident.id);
     refreshData();
     setSelectedIncident(newIncident);
     setCurrentTab('incidents');
+    emergencyAlarm.unlockAudio();
+    emergencyAlarm.playEmergencySiren();
     setIsAlarmPlaying(true);
+    isAlarmPlayingRef.current = true;
 
     // Instantaneously broadcast to Firebase Firestore for sub-second cross-device sounding
     broadcastAlertToFirestore({
@@ -261,8 +370,10 @@ export default function App() {
   };
 
   const handleSilenceAllDevices = async (incidentId: number) => {
+    silencedIncidentIdsRef.current.add(incidentId);
     emergencyAlarm.stopEmergencySiren();
     setIsAlarmPlaying(false);
+    isAlarmPlayingRef.current = false;
     try {
       await silenceAlarmForAllDevices(incidentId);
     } catch (err) {
@@ -281,11 +392,16 @@ export default function App() {
   const toggleAlarmSound = () => {
     emergencyAlarm.unlockAudio();
     if (isAlarmPlaying) {
+      if (primaryActiveIncident) {
+        silencedIncidentIdsRef.current.add(primaryActiveIncident.id);
+      }
       emergencyAlarm.stopEmergencySiren();
       setIsAlarmPlaying(false);
+      isAlarmPlayingRef.current = false;
     } else {
       emergencyAlarm.playEmergencySiren();
       setIsAlarmPlaying(true);
+      isAlarmPlayingRef.current = true;
     }
   };
 
@@ -296,9 +412,10 @@ export default function App() {
   const primaryActiveIncident = activeIncidents[0] || null;
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans selection:bg-red-600/20 selection:text-red-900">
-      {/* PWA Offline Connectivity Banner (Milestone 3 Requirement 9) */}
-      <OfflineBanner />
+    <ThemeProvider>
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col font-sans selection:bg-red-600/20 selection:text-red-900 transition-colors duration-200">
+        {/* PWA Offline Connectivity Banner (Milestone 3 Requirement 9) */}
+        <OfflineBanner />
 
       {/* Rate Limit / Throttling Notice Banner */}
       {throttleMessage && (
@@ -320,131 +437,35 @@ export default function App() {
         </div>
       )}
 
-      {/* 1. FLASHING HIGH-CONTRAST EMERGENCY ALARM BANNER (Across all views when active SOS is in progress) */}
-      {primaryActiveIncident && (
-        <div className="bg-red-600 text-white px-4 py-2.5 shadow-lg border-b-2 border-red-800 z-50 sticky top-0 animate-pulse">
-          <div className="w-full px-3 sm:px-6 lg:px-8 xl:px-10 flex flex-col sm:flex-row items-center justify-between gap-2.5 text-xs">
-            <div className="flex items-center gap-3">
-              <div className="w-7 h-7 rounded-lg bg-white text-red-600 flex items-center justify-center font-black animate-bounce shadow">
-                <ShieldAlert className="w-4 h-4" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="font-black text-sm uppercase tracking-wide">
-                    CRITICAL SOS IN PROGRESS: #{primaryActiveIncident.id}
-                  </span>
-                  <span className="bg-red-950/70 border border-red-400 px-2 py-0.5 rounded text-[10px] font-bold uppercase">
-                    {primaryActiveIncident.category_display}
-                  </span>
-                  <span className="bg-emerald-950/70 border border-emerald-400 text-emerald-200 px-2 py-0.5 rounded text-[10px] font-bold flex items-center gap-1">
-                    <Flame className="w-3 h-3 text-amber-400" />
-                    Firebase Live Sounding
-                  </span>
-                </div>
-                <p className="text-red-100 text-[11px] flex items-center gap-2 mt-0.5">
-                  <span className="font-semibold">{primaryActiveIncident.resident_name}</span>
-                  <span>&bull;</span>
-                  <span className="flex items-center gap-1">
-                    <MapPin className="w-3 h-3" /> {primaryActiveIncident.flat_display}
-                  </span>
-                  {primaryActiveIncident.responder_name ? (
-                    <span className="bg-emerald-700/80 px-2 py-0.2 rounded text-[10px] font-bold">
-                      Responding: {primaryActiveIncident.responder_name}
-                    </span>
-                  ) : (
-                    <span className="bg-amber-700/80 px-2 py-0.2 rounded text-[10px] font-bold">
-                      Awaiting Responder
-                    </span>
-                  )}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-              {/* Silence Alarm on ALL connected devices via Firebase */}
-              <button
-                type="button"
-                onClick={() => handleSilenceAllDevices(primaryActiveIncident.id)}
-                className="px-2.5 py-1.5 rounded-lg bg-red-950/80 hover:bg-red-900 border border-red-400 text-white font-bold text-xs flex items-center gap-1.5 transition-colors"
-                title="Silence audible emergency siren on this device and all connected recipient devices"
-              >
-                <BellOff className="w-3.5 h-3.5 text-amber-300" />
-                <span>Silence All Devices</span>
-              </button>
-
-              {/* Local Audio Toggle */}
-              <button
-                type="button"
-                onClick={toggleAlarmSound}
-                className="px-2.5 py-1.5 rounded-lg bg-red-900/60 hover:bg-red-900 border border-red-400 text-white font-bold text-xs flex items-center gap-1.5 transition-colors"
-                title={isAlarmPlaying ? 'Mute local siren sound' : 'Sound siren'}
-              >
-                {isAlarmPlaying ? (
-                  <>
-                    <VolumeX className="w-3.5 h-3.5 text-amber-300" />
-                    <span>Mute Local</span>
-                  </>
-                ) : (
-                  <>
-                    <Volume2 className="w-3.5 h-3.5" />
-                    <span>Test Siren</span>
-                  </>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedIncident(primaryActiveIncident);
-                  setCurrentTab('incidents');
-                }}
-                className="px-3.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-red-700 font-bold text-xs shadow-sm flex items-center gap-1.5 transition-colors"
-              >
-                <span>Incident Command</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* 2. Real Production Header */}
       <Header
         currentUser={currentUser}
         unreadNotificationsCount={unreadNotificationsCount}
-        onNavigateNotifications={() => setCurrentTab('notifications')}
+        onNavigateNotifications={() => handleSelectTab('notifications')}
         activeIncidentsCount={activeIncidents.length}
         isFirebaseConnected={isFirebaseConnected}
-        isMobileMenuOpen={isMobileMenuOpen}
-        onToggleMobileMenu={() => setIsMobileMenuOpen((prev) => !prev)}
         onOpenAuthModal={(mode) => {
           setAuthModalMode(mode || 'login');
           setShowAuthModal(true);
         }}
         onLogout={handleLogout}
         onOpenChecklist={() => setShowChecklistModal(true)}
-        onNavigateProfile={() => setCurrentTab('profile')}
+        onNavigateProfile={() => handleSelectTab('profile')}
       />
 
       {/* 3. Main Workspace Layout */}
-      <div className="flex-1 flex flex-col md:flex-row w-full">
-        <Sidebar
-          currentTab={currentTab}
-          onSelectTab={setCurrentTab}
-          activeIncidentsCount={activeIncidents.length}
-          unreadNotificationsCount={unreadNotificationsCount}
-          openCommunityRequestsCount={
-            communityRequests.filter((r) => r.status === 'OPEN').length +
-            (['VOLUNTEER', 'SECURITY_STAFF', 'SOCIETY_ADMIN', 'PLATFORM_ADMIN'].includes(currentUser?.primary_role || '')
-              ? incidents.filter((i) => (i.status === 'OPEN' || i.status === 'ESCALATED') && !i.assigned_responder).length
-              : 0)
-          }
-          currentUser={currentUser}
-          isOpen={isMobileMenuOpen}
-          onClose={() => setIsMobileMenuOpen(false)}
-        />
-
-        <main className="flex-1 p-3 sm:p-5 md:p-6 lg:p-8 xl:p-10 min-w-0 w-full overflow-y-auto">
+      {!currentUser ? (
+        <main className="flex-1 w-full min-w-0">
+          <LandingPage
+            onOpenAuthModal={(mode) => {
+              setAuthModalMode(mode || 'login');
+              setShowAuthModal(true);
+            }}
+          />
+        </main>
+      ) : (
+        <div className="flex-1 flex flex-col w-full relative">
+          <main className="flex-1 p-3 sm:p-5 md:p-6 lg:p-8 xl:p-10 min-w-0 w-full pb-28 sm:pb-32 overflow-y-auto">
           {currentTab === 'dashboard' && (
             <DashboardView
               currentUser={currentUser}
@@ -452,10 +473,14 @@ export default function App() {
               incidents={incidents}
               communityRequests={communityRequests}
               notifications={notifications}
-              onNavigateTab={setCurrentTab}
+              onNavigateTab={handleSelectTab}
               onSelectIncident={(inc) => {
                 setSelectedIncident(inc);
-                setCurrentTab('incidents');
+                if (currentUser?.primary_role === 'SECURITY_STAFF') {
+                  handleSelectTab('security-soc');
+                } else {
+                  handleSelectTab('incidents');
+                }
               }}
               onSOSCreated={handleSOSCreated}
               onCommunityRequestCreated={refreshData}
@@ -485,7 +510,11 @@ export default function App() {
               activeIncident={primaryActiveIncident}
               onSelectIncident={(inc) => {
                 setSelectedIncident(inc);
-                setCurrentTab('incidents');
+                if (currentUser?.primary_role === 'SECURITY_STAFF') {
+                  setCurrentTab('security-soc');
+                } else {
+                  setCurrentTab('incidents');
+                }
               }}
             />
           )}
@@ -614,12 +643,12 @@ export default function App() {
                 }}
               />
             ) : (
-              <div className="bg-white border border-slate-200 rounded-2xl p-8 max-w-xl mx-auto my-8 shadow-sm text-center space-y-4">
-                <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-700 flex items-center justify-center mx-auto">
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-8 max-w-xl mx-auto my-8 shadow-sm text-center space-y-4">
+                <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center mx-auto">
                   <ShieldAlert className="w-6 h-6" />
                 </div>
-                <h2 className="text-lg font-bold text-slate-900">Authentication Required</h2>
-                <p className="text-xs text-slate-600 leading-relaxed">
+                <h2 className="text-lg font-bold text-slate-900 dark:text-white">Authentication Required</h2>
+                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
                   Please sign in to view and manage your profile details, residency unit, and medical vitals.
                 </p>
                 <button
@@ -635,26 +664,61 @@ export default function App() {
             )
           )}
 
+           {currentTab === 'security-soc' && (
+            currentUser?.primary_role === 'SECURITY_STAFF' ? (
+              <SecurityDashboardView
+                currentUser={currentUser}
+                incidents={incidents}
+                notifications={notifications}
+                onRefreshData={refreshData}
+                onSelectIncident={(inc) => {
+                  setSelectedIncident(inc);
+                  setCurrentTab('incidents');
+                }}
+              />
+            ) : (
+              <div className="bg-white dark:bg-slate-900 border border-red-200 dark:border-red-900/50 rounded-2xl p-8 max-w-xl mx-auto my-8 shadow-sm text-center space-y-4">
+                <div className="w-12 h-12 rounded-2xl bg-red-100 dark:bg-red-950/60 text-red-600 dark:text-red-400 flex items-center justify-center mx-auto">
+                  <ShieldAlert className="w-6 h-6" />
+                </div>
+                <h2 className="text-lg font-bold text-slate-900 dark:text-white">Access Denied: Security Personnel Privileges Required</h2>
+                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                  The Security Operations Center (SOC) Console is restricted to verified on-premises security staff.
+                  Your current account ({currentUser ? `${currentUser.username} (${currentUser.primary_role})` : 'Unauthenticated'}) does not have permission to access this area.
+                </p>
+                <div className="flex gap-2 justify-center pt-2">
+                  <button
+                    onClick={() => setCurrentTab('dashboard')}
+                    className="px-4 py-2 bg-slate-900 hover:bg-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 text-white rounded-xl text-xs font-semibold"
+                  >
+                    Return to Dashboard
+                  </button>
+                </div>
+              </div>
+            )
+          )}
+
           {currentTab === 'admin' && (
             (currentUser?.primary_role === 'SOCIETY_ADMIN' || currentUser?.primary_role === 'PLATFORM_ADMIN') ? (
               <AdminView
                 currentUser={currentUser}
                 incidents={incidents}
+                onIncidentUpdated={refreshData}
               />
             ) : (
-              <div className="bg-white border border-red-200 rounded-2xl p-8 max-w-xl mx-auto my-8 shadow-sm text-center space-y-4">
-                <div className="w-12 h-12 rounded-2xl bg-red-100 text-red-600 flex items-center justify-center mx-auto">
+              <div className="bg-white dark:bg-slate-900 border border-red-200 dark:border-red-900/50 rounded-2xl p-8 max-w-xl mx-auto my-8 shadow-sm text-center space-y-4">
+                <div className="w-12 h-12 rounded-2xl bg-red-100 dark:bg-red-950/60 text-red-600 dark:text-red-400 flex items-center justify-center mx-auto">
                   <ShieldAlert className="w-6 h-6" />
                 </div>
-                <h2 className="text-lg font-bold text-slate-900">Access Denied: Society Admin Privileges Required</h2>
-                <p className="text-xs text-slate-600 leading-relaxed">
+                <h2 className="text-lg font-bold text-slate-900 dark:text-white">Access Denied: Society Admin Privileges Required</h2>
+                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
                   The Society Administration Console is restricted to authorized society administrators and platform administrators.
                   Your current account ({currentUser ? `${currentUser.username} (${currentUser.primary_role})` : 'Unauthenticated'}) does not have permission to access this area.
                 </p>
                 <div className="flex gap-2 justify-center pt-2">
                   <button
                     onClick={() => setCurrentTab('dashboard')}
-                    className="px-4 py-2 bg-slate-900 text-white rounded-xl text-xs font-semibold hover:bg-slate-800"
+                    className="px-4 py-2 bg-slate-900 hover:bg-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 text-white rounded-xl text-xs font-semibold"
                   >
                     Return to Dashboard
                   </button>
@@ -672,7 +736,23 @@ export default function App() {
             )
           )}
         </main>
+
+        {/* Floating Pill Sticky Bottom Navigation (Awwwards-inspired) */}
+        <StickyBottomNav
+          currentTab={currentTab}
+          onSelectTab={handleSelectTab}
+          currentUser={currentUser}
+          activeIncidentsCount={activeIncidents.length}
+          unreadNotificationsCount={unreadNotificationsCount}
+          openCommunityRequestsCount={
+            communityRequests.filter((r) => r.status === 'OPEN').length +
+            (['VOLUNTEER', 'SECURITY_STAFF', 'SOCIETY_ADMIN', 'PLATFORM_ADMIN'].includes(currentUser?.primary_role || '')
+              ? incidents.filter((i) => (i.status === 'OPEN' || i.status === 'ESCALATED') && !i.assigned_responder).length
+              : 0)
+          }
+        />
       </div>
+      )}
 
       {/* 4. Onboarding Checklist Modal (if opened via header) */}
       {showChecklistModal && currentUser && (
@@ -698,17 +778,22 @@ export default function App() {
         onClose={() => setShowAuthModal(false)}
         onLoginSuccess={(user) => {
           setCurrentUser(user);
+          if (user.primary_role === 'SECURITY_STAFF') {
+            setCurrentTab('security-soc');
+          } else if (user.primary_role === 'SOCIETY_ADMIN' || user.primary_role === 'PLATFORM_ADMIN') {
+            setCurrentTab('admin');
+          }
           refreshData();
         }}
       />
 
       {/* 6. Production Clean Footer */}
-      <footer className="bg-white border-t border-slate-200 py-4 text-xs text-slate-600">
+      <footer className="bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 py-4 text-xs text-slate-600 dark:text-slate-400">
         <div className="w-full px-4 sm:px-6 lg:px-8 xl:px-10 flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-left">
-          <p className="font-semibold text-slate-700">
+          <p className="font-semibold text-slate-700 dark:text-slate-200">
             ResQCommunity &bull; Community Emergency Response Platform
           </p>
-          <p className="text-[11px] text-slate-600">
+          <p className="text-[11px] text-slate-600 dark:text-slate-400">
             Protected Emergency Network &bull; Django REST Framework &bull; Database Backed &bull; Multi-Device Real-Time Sync
           </p>
         </div>
@@ -717,5 +802,6 @@ export default function App() {
       {/* PWA Update Notification with Refresh Action (Milestone 3 Requirement 11) */}
       <PwaReloadPrompt />
     </div>
+  </ThemeProvider>
   );
 }

@@ -309,3 +309,89 @@ class EmergencyAlarmService {
 }
 
 export const emergencyAlarm = new EmergencyAlarmService();
+
+export interface SirenDecisionIncident {
+  id: number;
+  status: string;
+  created_at: string;
+  society?: number | null;
+}
+
+export interface SirenDecisionUser {
+  id: number;
+  primary_role?: string;
+  society?: number | null;
+}
+
+export interface SirenTriggerDecisionParams {
+  incident: SirenDecisionIncident;
+  currentUser: SirenDecisionUser | null;
+  isInitialLoad: boolean;
+  knownIncidentIds: Set<number>;
+  alertedIncidentIds: Set<number>;
+  silencedIncidentIds: Set<number>;
+  currentTimeMs?: number;
+  maxStaleAgeMs?: number; // defaults to 5 minutes (300,000ms)
+}
+
+/**
+ * Determines whether a given incident qualifies to trigger an audible emergency siren.
+ * Enforces strict safety rules:
+ * 1. Never automatically plays on login or initial dashboard loading.
+ * 2. Never plays for ordinary notification updates or component re-renders.
+ * 3. Never repeatedly plays for the same incident.
+ * 4. Ignores resolved, cancelled, dismissed, or stale incidents (> 5 min old).
+ * 5. Ensures polling and periodic refreshes do not trigger duplicate playback.
+ * 6. Scopes alerts to user society when applicable.
+ */
+export function shouldTriggerEmergencySiren(params: SirenTriggerDecisionParams): boolean {
+  const {
+    incident,
+    currentUser,
+    isInitialLoad,
+    knownIncidentIds,
+    alertedIncidentIds,
+    silencedIncidentIds,
+    currentTimeMs = Date.now(),
+    maxStaleAgeMs = 5 * 60 * 1000,
+  } = params;
+
+  // Rule 1: Never trigger siren on initial app load / login
+  if (isInitialLoad) {
+    return false;
+  }
+
+  // Rule 2: Must be active emergency (OPEN or ACTIVE_RESPONSE), ignore RESOLVED / CANCELLED
+  if (incident.status !== 'OPEN' && incident.status !== 'ACTIVE_RESPONSE') {
+    return false;
+  }
+
+  // Rule 3: Must not be a pre-existing incident known before this live session
+  if (knownIncidentIds.has(incident.id)) {
+    return false;
+  }
+
+  // Rule 4: Must not have already triggered an audible siren in this session
+  if (alertedIncidentIds.has(incident.id)) {
+    return false;
+  }
+
+  // Rule 5: Must not have been silenced or dismissed by the user
+  if (silencedIncidentIds.has(incident.id)) {
+    return false;
+  }
+
+  // Rule 6: Ignore stale incidents older than maxStaleAgeMs
+  const createdAtMs = new Date(incident.created_at).getTime();
+  if (isNaN(createdAtMs) || currentTimeMs - createdAtMs > maxStaleAgeMs) {
+    return false;
+  }
+
+  // Rule 7: Scoped to user's society if both incident and user have society specified
+  if (currentUser?.society && incident.society && incident.society !== currentUser.society) {
+    return false;
+  }
+
+  return true;
+}
+

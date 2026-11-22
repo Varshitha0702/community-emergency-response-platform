@@ -219,20 +219,20 @@ export const OnboardingChecklist: React.FC<OnboardingChecklistProps> = ({
   const progressPercent = Math.round((completedCount / checklistItems.length) * 100);
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden text-xs">
-      <div className="p-4 bg-gradient-to-r from-amber-500/10 via-orange-500/10 to-transparent border-b border-slate-100 flex items-center justify-between">
+    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden text-xs">
+      <div className="p-4 bg-gradient-to-r from-amber-500/10 via-orange-500/10 to-transparent border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-xl bg-amber-500 text-white flex items-center justify-center font-bold shadow-sm">
             <CheckCircle2 className="w-4 h-4" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h3 className="font-bold text-slate-900 text-sm">Resident Onboarding Setup</h3>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+              <h3 className="font-bold text-slate-900 dark:text-white text-sm">Resident Onboarding Setup</h3>
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
                 {completedCount} of {checklistItems.length} Complete ({progressPercent}%)
               </span>
             </div>
-            <p className="text-[11px] text-slate-500 mt-0.5">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
               Complete these steps to ensure rapid emergency dispatch. <em>SOS is always active and will not be blocked.</em>
             </p>
           </div>
@@ -242,7 +242,7 @@ export const OnboardingChecklist: React.FC<OnboardingChecklistProps> = ({
           <button
             type="button"
             onClick={() => setIsExpanded(!isExpanded)}
-            className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
+            className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
             title={isExpanded ? 'Collapse' : 'Expand'}
           >
             {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
@@ -251,7 +251,7 @@ export const OnboardingChecklist: React.FC<OnboardingChecklistProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
+              className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -262,15 +262,15 @@ export const OnboardingChecklist: React.FC<OnboardingChecklistProps> = ({
       {isExpanded && (
         <div className="p-4 space-y-2.5">
           {geoOutcomeMessage && (
-            <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl text-[11px] font-semibold text-emerald-800 flex items-center justify-between gap-2">
+            <div className="p-2.5 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 rounded-xl text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                 <span>{geoOutcomeMessage}</span>
               </div>
               <button
                 type="button"
                 onClick={() => setGeoOutcomeMessage(null)}
-                className="text-emerald-500 hover:text-emerald-700 shrink-0"
+                className="text-emerald-500 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 shrink-0 cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -278,15 +278,15 @@ export const OnboardingChecklist: React.FC<OnboardingChecklistProps> = ({
           )}
 
           {geoOutcomeError && (
-            <div className="p-2.5 bg-red-50 border border-red-200 rounded-xl text-[11px] font-semibold text-red-800 flex items-center justify-between gap-2">
+            <div className="p-2.5 bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-900/60 rounded-xl text-[11px] font-semibold text-red-800 dark:text-red-300 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <MapPin className="w-4 h-4 text-red-600 shrink-0" />
+                <MapPin className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />
                 <span>{geoOutcomeError}</span>
               </div>
               <button
                 type="button"
                 onClick={() => setGeoOutcomeError(null)}
-                className="text-red-500 hover:text-red-700 shrink-0"
+                className="text-red-500 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 shrink-0 cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -294,15 +294,15 @@ export const OnboardingChecklist: React.FC<OnboardingChecklistProps> = ({
           )}
 
           {sirenOutcomeMessage && (
-            <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl text-[11px] font-semibold text-emerald-800 flex items-center justify-between gap-2">
+            <div className="p-2.5 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 rounded-xl text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                 <span>{sirenOutcomeMessage}</span>
               </div>
               <button
                 type="button"
                 onClick={() => setSirenOutcomeMessage(null)}
-                className="text-emerald-500 hover:text-emerald-700 shrink-0"
+                className="text-emerald-500 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 shrink-0 cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -310,15 +310,15 @@ export const OnboardingChecklist: React.FC<OnboardingChecklistProps> = ({
           )}
 
           {sirenOutcomeError && (
-            <div className="p-2.5 bg-red-50 border border-red-200 rounded-xl text-[11px] font-semibold text-red-800 flex items-center justify-between gap-2">
+            <div className="p-2.5 bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-900/60 rounded-xl text-[11px] font-semibold text-red-800 dark:text-red-300 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Volume2 className="w-4 h-4 text-red-600 shrink-0" />
+                <Volume2 className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />
                 <span>{sirenOutcomeError}</span>
               </div>
               <button
                 type="button"
                 onClick={() => setSirenOutcomeError(null)}
-                className="text-red-500 hover:text-red-700 shrink-0"
+                className="text-red-500 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 shrink-0 cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -333,21 +333,21 @@ export const OnboardingChecklist: React.FC<OnboardingChecklistProps> = ({
                   key={item.id}
                   className={`p-3 rounded-xl border flex items-center justify-between gap-2.5 transition-colors ${
                     item.completed
-                      ? 'border-emerald-200 bg-emerald-50/40 text-slate-900'
-                      : 'border-slate-200 bg-slate-50/60 text-slate-600'
+                      ? 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/40 dark:bg-emerald-950/30 text-slate-900 dark:text-white'
+                      : 'border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/60 text-slate-600 dark:text-slate-400'
                   }`}
                 >
                   <div className="flex items-start gap-2.5 min-w-0">
                     {item.completed ? (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                     ) : (
-                      <Circle className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+                      <Circle className="w-4 h-4 text-slate-400 dark:text-slate-500 shrink-0 mt-0.5" />
                     )}
                     <div className="min-w-0">
-                      <p className={`font-bold text-xs truncate ${item.completed ? 'text-emerald-950' : 'text-slate-800'}`}>
+                      <p className={`font-bold text-xs truncate ${item.completed ? 'text-emerald-950 dark:text-emerald-200' : 'text-slate-800 dark:text-slate-200'}`}>
                         {item.title}
                       </p>
-                      <p className="text-[11px] text-slate-500 truncate">{item.description}</p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{item.description}</p>
                     </div>
                   </div>
 
@@ -355,7 +355,7 @@ export const OnboardingChecklist: React.FC<OnboardingChecklistProps> = ({
                     <button
                       type="button"
                       onClick={item.action}
-                      className="px-2.5 py-1 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg text-[11px] font-bold text-slate-700 shrink-0 transition-colors shadow-2xl"
+                      className="px-2.5 py-1 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-lg text-[11px] font-bold text-slate-700 dark:text-slate-200 shrink-0 transition-colors shadow-2xs cursor-pointer"
                     >
                       {item.actionLabel}
                     </button>

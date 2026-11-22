@@ -3064,3 +3064,276 @@ class EmergencyChatAndDiscussionsTests(APITestCase):
         self.assertIn('count', history_res.data)
         self.assertGreaterEqual(history_res.data['count'], 1)
 
+
+class AdminIncidentAssignmentTests(APITestCase):
+    """
+    Verification tests for Admin-Controlled Incident Assignment (POST /api/v1/incidents/{id}/assign/):
+    1. Successful assignment by authorized society admin to available volunteer.
+    2. Unauthorized assignment attempts (resident, volunteer, unauthenticated, admin of another society).
+    3. Unavailable volunteer rejected (is_available=False or availability_status != AVAILABLE).
+    4. Invalid volunteer rejected (non-existent ID, missing ID, or user who is not a volunteer).
+    5. Already assigned incident rejected with 409 Conflict.
+    6. Resolved incident rejected with 400 Bad Request.
+    7. Volunteer from a different society rejected with 400 Bad Request.
+    """
+
+    def setUp(self):
+        self.society = Society.objects.create(
+            name="Palm Meadows Admin Test",
+            registration_code="SOC-ADM-01",
+            address_line1="Outer Ring Road",
+            city="Bengaluru",
+            state="Karnataka",
+            postal_code="560103",
+            emergency_desk_phone="+919876543210",
+        )
+        self.other_society = Society.objects.create(
+            name="Other Meadows Test",
+            registration_code="SOC-ADM-02",
+            address_line1="Sarjapur Road",
+            city="Bengaluru",
+            state="Karnataka",
+            postal_code="560102",
+            emergency_desk_phone="+919876543211",
+        )
+        self.tower = Tower.objects.create(society=self.society, name="Tower A")
+        self.flat = Flat.objects.create(society=self.society, tower=self.tower, flat_number="101")
+
+        # Society Admin
+        self.admin = User.objects.create_user(
+            username="society.admin.test",
+            password="SecurePassword123!",
+            phone_number="+919800055551",
+            first_name="Society",
+            last_name="Admin",
+            primary_role="SOCIETY_ADMIN",
+        )
+        StaffProfile.objects.create(
+            user=self.admin,
+            society=self.society,
+            staff_role="ESTATE_MANAGER",
+            employee_id="ADM-01",
+        )
+
+        # Admin of another society
+        self.other_admin = User.objects.create_user(
+            username="other.society.admin",
+            password="SecurePassword123!",
+            phone_number="+919800055552",
+            first_name="Other",
+            last_name="Admin",
+            primary_role="SOCIETY_ADMIN",
+        )
+        StaffProfile.objects.create(
+            user=self.other_admin,
+            society=self.other_society,
+            staff_role="ESTATE_MANAGER",
+            employee_id="ADM-02",
+        )
+
+        # Resident
+        self.resident = User.objects.create_user(
+            username="resident.victim",
+            password="SecurePassword123!",
+            phone_number="+919800055553",
+            first_name="Anita",
+            last_name="Resident",
+            primary_role="RESIDENT",
+        )
+        ResidentProfile.objects.create(
+            user=self.resident,
+            society=self.society,
+            current_flat=self.flat,
+        )
+
+        # Available Volunteer in same society
+        self.volunteer = User.objects.create_user(
+            username="volunteer.available",
+            password="SecurePassword123!",
+            phone_number="+919800055554",
+            first_name="Vikas",
+            last_name="Volunteer",
+            primary_role="VOLUNTEER",
+        )
+        self.volunteer_profile = VolunteerProfile.objects.create(
+            user=self.volunteer,
+            society=self.society,
+            is_available=True,
+            availability_status=VolunteerProfile.AvailabilityStatus.AVAILABLE,
+        )
+
+        # Unavailable Volunteer
+        self.busy_volunteer = User.objects.create_user(
+            username="volunteer.unavailable",
+            password="SecurePassword123!",
+            phone_number="+919800055555",
+            first_name="Busy",
+            last_name="Volunteer",
+            primary_role="VOLUNTEER",
+        )
+        VolunteerProfile.objects.create(
+            user=self.busy_volunteer,
+            society=self.society,
+            is_available=False,
+            availability_status=VolunteerProfile.AvailabilityStatus.UNAVAILABLE,
+        )
+
+        # Volunteer in another society
+        self.other_soc_volunteer = User.objects.create_user(
+            username="volunteer.other.soc",
+            password="SecurePassword123!",
+            phone_number="+919800055556",
+            first_name="Other",
+            last_name="Volunteer",
+            primary_role="VOLUNTEER",
+        )
+        VolunteerProfile.objects.create(
+            user=self.other_soc_volunteer,
+            society=self.other_society,
+            is_available=True,
+            availability_status=VolunteerProfile.AvailabilityStatus.AVAILABLE,
+        )
+
+        # Open SOS Alert & Incident
+        self.sos_alert = SOSAlert.objects.create(
+            resident=self.resident,
+            society=self.society,
+            category=SOSAlert.EmergencyCategory.MEDICAL,
+            message="Urgent medical assistance requested.",
+            idempotency_key="admin-assign-sos-key-01",
+        )
+        self.incident = Incident.objects.create(
+            sos_alert=self.sos_alert,
+            society=self.society,
+            status=Incident.Status.OPEN,
+            escalation_stage=Incident.EscalationStage.COMMUNITY_BROADCAST,
+        )
+
+    def test_successful_assignment(self):
+        """Authorized society admin assigns open incident to available volunteer in same society."""
+        self.client.force_authenticate(user=self.admin)
+        url = f'/api/v1/incidents/{self.incident.id}/assign/'
+        payload = {'volunteer_id': self.volunteer.id}
+
+        res = self.client.post(url, payload, format='json')
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertIn('message', res.data)
+        self.assertIn('successfully assigned', res.data['message'])
+
+        # Verify incident in database
+        self.incident.refresh_from_db()
+        self.assertEqual(self.incident.status, Incident.Status.ACTIVE_RESPONSE)
+        self.assertEqual(self.incident.assigned_responder, self.volunteer)
+        self.assertEqual(self.incident.responder_role, 'VOLUNTEER')
+        self.assertIsNotNone(self.incident.acknowledged_at)
+        self.assertEqual(self.incident.current_assistance_status, 'ACCEPTED')
+
+        # Verify formal IncidentAssignment
+        from incidents.models import IncidentAssignment, AssistanceActivity
+        assignment = IncidentAssignment.objects.filter(incident=self.incident, responder=self.volunteer).first()
+        self.assertIsNotNone(assignment)
+        self.assertEqual(assignment.status, IncidentAssignment.AssignmentStatus.ACCEPTED)
+
+        # Verify AssistanceActivity
+        activity = AssistanceActivity.objects.filter(incident=self.incident, responder=self.volunteer).first()
+        self.assertIsNotNone(activity)
+        self.assertEqual(activity.status, 'ACCEPTED')
+
+    def test_unauthorized_assignment_resident(self):
+        """Residents cannot assign incidents (403 Forbidden)."""
+        self.client.force_authenticate(user=self.resident)
+        url = f'/api/v1/incidents/{self.incident.id}/assign/'
+        res = self.client.post(url, {'volunteer_id': self.volunteer.id}, format='json')
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_unauthorized_assignment_volunteer(self):
+        """Volunteers cannot assign incidents (403 Forbidden)."""
+        self.client.force_authenticate(user=self.volunteer)
+        url = f'/api/v1/incidents/{self.incident.id}/assign/'
+        res = self.client.post(url, {'volunteer_id': self.volunteer.id}, format='json')
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_unauthorized_assignment_unauthenticated(self):
+        """Unauthenticated requests are rejected (401 Unauthorized)."""
+        self.client.logout()
+        url = f'/api/v1/incidents/{self.incident.id}/assign/'
+        res = self.client.post(url, {'volunteer_id': self.volunteer.id}, format='json')
+        self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_unauthorized_assignment_other_society_admin(self):
+        """Admin from another society cannot assign this incident (403 or 404)."""
+        self.client.force_authenticate(user=self.other_admin)
+        url = f'/api/v1/incidents/{self.incident.id}/assign/'
+        res = self.client.post(url, {'volunteer_id': self.volunteer.id}, format='json')
+        self.assertIn(res.status_code, [status.HTTP_403_FORBIDDEN, status.HTTP_404_NOT_FOUND])
+
+    def test_unavailable_volunteer_rejected(self):
+        """Attempting to assign an unavailable volunteer returns 400 Bad Request."""
+        self.client.force_authenticate(user=self.admin)
+        url = f'/api/v1/incidents/{self.incident.id}/assign/'
+        res = self.client.post(url, {'volunteer_id': self.busy_volunteer.id}, format='json')
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('unavailable', res.data['error'].lower())
+
+        # Verify incident was not assigned
+        self.incident.refresh_from_db()
+        self.assertIsNone(self.incident.assigned_responder)
+        self.assertEqual(self.incident.status, Incident.Status.OPEN)
+
+    def test_invalid_volunteer_non_existent(self):
+        """Non-existent volunteer ID returns 404 Not Found."""
+        self.client.force_authenticate(user=self.admin)
+        url = f'/api/v1/incidents/{self.incident.id}/assign/'
+        res = self.client.post(url, {'volunteer_id': 999999}, format='json')
+        self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_invalid_volunteer_not_a_volunteer(self):
+        """Assigning a user who is not a volunteer returns 400 Bad Request."""
+        self.client.force_authenticate(user=self.admin)
+        url = f'/api/v1/incidents/{self.incident.id}/assign/'
+        res = self.client.post(url, {'volunteer_id': self.resident.id}, format='json')
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('not registered as a volunteer', res.data['error'].lower())
+
+    def test_already_assigned_incident_rejected(self):
+        """Assigning an incident that already has an assigned responder returns 409 Conflict."""
+        # Pre-assign incident
+        self.incident.assigned_responder = self.volunteer
+        self.incident.status = Incident.Status.ACTIVE_RESPONSE
+        self.incident.save()
+
+        # Try to assign again
+        self.client.force_authenticate(user=self.admin)
+        url = f'/api/v1/incidents/{self.incident.id}/assign/'
+        res = self.client.post(url, {'volunteer_id': self.volunteer.id}, format='json')
+        self.assertEqual(res.status_code, status.HTTP_409_CONFLICT)
+        self.assertIn('already has an active assignment', res.data['error'].lower())
+
+    def test_cannot_assign_resolved_incident(self):
+        """Attempting to assign a resolved incident returns 400 Bad Request."""
+        from django.utils import timezone
+        self.incident.status = Incident.Status.RESOLVED
+        self.incident.resolved_at = timezone.now()
+        self.incident.save()
+
+        self.client.force_authenticate(user=self.admin)
+        url = f'/api/v1/incidents/{self.incident.id}/assign/'
+        res = self.client.post(url, {'volunteer_id': self.volunteer.id}, format='json')
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_cannot_assign_volunteer_from_different_society(self):
+        """Volunteer belonging to another society is rejected with 400 Bad Request."""
+        self.client.force_authenticate(user=self.admin)
+        url = f'/api/v1/incidents/{self.incident.id}/assign/'
+        res = self.client.post(url, {'volunteer_id': self.other_soc_volunteer.id}, format='json')
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('does not belong to the society', res.data['error'].lower())
+
+    def test_missing_volunteer_id_rejected(self):
+        """Request without volunteer_id returns 400 Bad Request."""
+        self.client.force_authenticate(user=self.admin)
+        url = f'/api/v1/incidents/{self.incident.id}/assign/'
+        res = self.client.post(url, {}, format='json')
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('volunteer_id is required', res.data['error'].lower())
+
