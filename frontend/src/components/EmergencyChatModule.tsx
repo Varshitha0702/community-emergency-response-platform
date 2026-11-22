@@ -117,13 +117,32 @@ export const EmergencyChatModule: React.FC<EmergencyChatModuleProps> = ({
     }
   }, [selectedIncident?.id]);
 
-  // Periodic refresh without forcing page/modal scroll
+  // Real-time chat synchronization via SSE with relaxed fallback polling
   useEffect(() => {
     if (!selectedIncident?.id) return;
+
+    // Listen to real-time system events (INCIDENT_UPDATED or INCIDENT_RESOLVED)
+    const unsubscribe = apiService.subscribeToEvents((event) => {
+      const payloadIncidentId = (event.payload as { incident_id?: number })?.incident_id;
+      if (
+        (event.event_type === 'INCIDENT_UPDATED' || event.event_type === 'INCIDENT_RESOLVED') &&
+        payloadIncidentId === selectedIncident.id
+      ) {
+        fetchDiscussions(selectedIncident.id, true);
+      }
+    });
+
+    // Relaxed fallback polling (12s interval) only when SSE is disconnected
     const timer = setInterval(() => {
-      fetchDiscussions(selectedIncident.id, true);
-    }, 4000);
-    return () => clearInterval(timer);
+      if (!apiService.isSSEActive()) {
+        fetchDiscussions(selectedIncident.id, true);
+      }
+    }, 12000);
+
+    return () => {
+      unsubscribe();
+      clearInterval(timer);
+    };
   }, [selectedIncident?.id, soundEnabled, isStandalone]);
 
   const handleSendMessage = async (textToSend?: string) => {

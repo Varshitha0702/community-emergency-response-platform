@@ -110,6 +110,7 @@ class EmergencyApiService {
   private refreshPromise: Promise<string | null> | null = null;
   private sseEventSource: EventSource | null = null;
   private sseOnEvent: ((event: { id: number; event_type: string; payload: Record<string, unknown> }) => void) | null = null;
+  private eventSubscribers: Set<(event: { id: number; event_type: string; payload: Record<string, unknown> }) => void> = new Set();
 
   // Rate Limiting & Throttling Backoff State
   private throttleBackoffUntil: number = 0;
@@ -1793,7 +1794,13 @@ class EmergencyApiService {
         if (data.latest_id && data.latest_id > this.latestEventId) {
           this.latestEventId = data.latest_id;
         }
-        return { events: data.events || [], latestId: this.latestEventId };
+        const events = data.events || [];
+        events.forEach((ev: { id: number; event_type: string; payload: Record<string, unknown> }) => {
+          this.eventSubscribers.forEach((cb) => {
+            try { cb(ev); } catch {}
+          });
+        });
+        return { events, latestId: this.latestEventId };
       }
     } catch {}
     return { events: [], latestId: this.latestEventId };
@@ -1894,7 +1901,11 @@ class EmergencyApiService {
             if (ev.id > this.latestEventId) {
               this.latestEventId = ev.id;
             }
-            onEvent({ id: ev.id, event_type: ev.event_type, payload: ev.payload || {} });
+            const eventObj = { id: ev.id, event_type: ev.event_type, payload: ev.payload || {} };
+            onEvent(eventObj);
+            this.eventSubscribers.forEach((cb) => {
+              try { cb(eventObj); } catch {}
+            });
           }
         } catch { /* ignore malformed SSE messages */ }
       };
@@ -1923,6 +1934,19 @@ class EmergencyApiService {
 
   public isSSEConnected(): boolean {
     return this.sseEventSource !== null && this.sseEventSource.readyState === EventSource.OPEN;
+  }
+
+  public isSSEActive(): boolean {
+    return this.isSSEConnected();
+  }
+
+  public subscribeToEvents(
+    callback: (event: { id: number; event_type: string; payload: Record<string, unknown> }) => void
+  ): () => void {
+    this.eventSubscribers.add(callback);
+    return () => {
+      this.eventSubscribers.delete(callback);
+    };
   }
 
   // --- Health Check ---

@@ -65,7 +65,7 @@ interface IncidentsViewProps {
   incidents: Incident[];
   selectedIncident: Incident | null;
   onSelectIncident: (incident: Incident | null) => void;
-  onIncidentUpdated: () => void;
+  onIncidentUpdated?: (updatedIncident?: Incident) => void;
 }
 
 export const IncidentsView: React.FC<IncidentsViewProps> = ({
@@ -124,7 +124,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
       if (res.incident) {
         onSelectIncident(res.incident);
       }
-      onIncidentUpdated();
+      if (onIncidentUpdated) onIncidentUpdated(res.incident);
       setShowAdminAssign(false);
       setSelectedVolunteerId(null);
       setFeedbackMessage(res.message || 'Incident successfully assigned to volunteer.');
@@ -157,7 +157,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
     setGuardianResponding(true);
     await apiService.guardianRespond(id, 'Guardian acknowledged alert from dashboard');
     setGuardianResponding(false);
-    onIncidentUpdated();
+    if (onIncidentUpdated) onIncidentUpdated();
   };
 
   const handleUpdateAssistance = async (status: AssistanceStatus, defaultNotes: string) => {
@@ -170,7 +170,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
       if (res.incident) {
         onSelectIncident(res.incident);
       }
-      onIncidentUpdated();
+      if (onIncidentUpdated) onIncidentUpdated(res.incident);
       const updated = await apiService.getAssistanceActivities(selectedIncident.id);
       setAssistanceActivities(updated);
       setFeedbackMessage(`Assistance stage updated to ${status.replace(/_/g, ' ')}`);
@@ -188,7 +188,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
     setShowRejectModal(false);
     setRejectReason('');
     if (res.success) {
-      onIncidentUpdated();
+      if (onIncidentUpdated) onIncidentUpdated();
       onSelectIncident(null);
     } else {
       setFeedbackMessage(res.error || 'Failed to decline assignment');
@@ -237,7 +237,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
       if (res.incident) {
         onSelectIncident(res.incident);
       }
-      onIncidentUpdated();
+      if (onIncidentUpdated) onIncidentUpdated(res.incident);
       setFeedbackMessage('Incident accepted. You are now designated as active responder.');
     } else {
       setFeedbackMessage(res.error || 'Failed to accept incident.');
@@ -265,7 +265,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
       if (res.incident) {
         onSelectIncident(res.incident);
       }
-      onIncidentUpdated();
+      if (onIncidentUpdated) onIncidentUpdated(res.incident);
       setFeedbackMessage('Incident safely resolved and closed.');
     } else if (res && !res.success) {
       setFeedbackMessage(res.error || 'Failed to resolve incident');
@@ -276,7 +276,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
     if (!newUpdateMessage.trim()) return;
     await apiService.addIncidentUpdate(id, newUpdateMessage.trim());
     setNewUpdateMessage('');
-    onIncidentUpdated();
+    if (onIncidentUpdated) onIncidentUpdated();
   };
 
   return (
@@ -1117,7 +1117,9 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
               <IncidentLifecyclePanel
                 incident={selectedIncident}
                 canManage={isResponder}
-                onChanged={onIncidentUpdated}
+                onChanged={() => {
+                  if (onIncidentUpdated) onIncidentUpdated();
+                }}
               />
 
               {/* Emergency Chat Module (Milestone 3 - Step 3: Anand) */}
@@ -1125,7 +1127,9 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
                 <EmergencyChatModule
                   incident={selectedIncident}
                   currentUser={currentUser}
-                  onRefreshData={onIncidentUpdated}
+                  onRefreshData={() => {
+                    if (onIncidentUpdated) onIncidentUpdated();
+                  }}
                 />
               </div>
             </div>

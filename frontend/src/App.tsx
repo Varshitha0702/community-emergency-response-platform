@@ -119,6 +119,8 @@ export default function App() {
   const alertedIncidentIdsRef = useRef<Set<number>>(new Set());
   const silencedIncidentIdsRef = useRef<Set<number>>(new Set());
   const isAlarmPlayingRef = useRef<boolean>(false);
+  const isRefreshingRef = useRef<boolean>(false);
+  const pendingRefreshRef = useRef<boolean>(false);
   const currentUserRef = useRef<User | null>(null);
   currentUserRef.current = currentUser;
 
@@ -175,73 +177,83 @@ export default function App() {
     return () => unsubscribe();
   }, []);
 
-  // Authoritative data refresh from real Django REST backend
+  // Authoritative data refresh from real Django REST backend with deduplicated queue loop
   const refreshData = useCallback(async () => {
+    if (isRefreshingRef.current) {
+      pendingRefreshRef.current = true;
+      return;
+    }
+    isRefreshingRef.current = true;
     try {
-      const [loadedContacts, loadedIncidents, loadedCommunityRequests, loadedNotifications] =
-        await Promise.all([
-          apiService.getEmergencyContacts(),
-          apiService.getIncidents(),
-          apiService.getCommunityRequests(),
-          apiService.getNotifications(),
-        ]);
+      do {
+        pendingRefreshRef.current = false;
+        const [loadedContacts, loadedIncidents, loadedCommunityRequests, loadedNotifications] =
+          await Promise.all([
+            apiService.getEmergencyContacts(),
+            apiService.getIncidents(),
+            apiService.getCommunityRequests(),
+            apiService.getNotifications(),
+          ]);
 
-      setContacts(loadedContacts);
-      setIncidents(loadedIncidents);
-      setCommunityRequests(loadedCommunityRequests);
-      setNotifications(loadedNotifications);
-      setSelectedIncident((prev) => (prev ? loadedIncidents.find((i) => i.id === prev.id) || prev : null));
+        setContacts(loadedContacts);
+        setIncidents(loadedIncidents);
+        setCommunityRequests(loadedCommunityRequests);
+        setNotifications(loadedNotifications);
+        setSelectedIncident((prev) => (prev ? loadedIncidents.find((i) => i.id === prev.id) || prev : null));
 
-      const activeIncidents = loadedIncidents.filter(
-        (i) => i.status === 'OPEN' || i.status === 'ACTIVE_RESPONSE'
-      );
-
-      if (isInitialLoadRef.current) {
-        // On initial app mount or login:
-        // Populate baseline of existing incident IDs so they NEVER trigger auto-siren.
-        activeIncidents.forEach((inc) => {
-          knownIncidentIdsRef.current.add(inc.id);
-        });
-        isInitialLoadRef.current = false;
-        emergencyAlarm.stopEmergencySiren();
-        setIsAlarmPlaying(false);
-        isAlarmPlayingRef.current = false;
-      } else {
-        // On subsequent polls or updates:
-        // Only trigger siren for a genuinely new incoming SOS incident
-        const genuinelyNewAlert = activeIncidents.find((inc) =>
-          shouldTriggerEmergencySiren({
-            incident: {
-              id: inc.id,
-              status: inc.status,
-              created_at: inc.created_at,
-              society: inc.society,
-            },
-            currentUser: currentUserRef.current,
-            isInitialLoad: false,
-            knownIncidentIds: knownIncidentIdsRef.current,
-            alertedIncidentIds: alertedIncidentIdsRef.current,
-            silencedIncidentIds: silencedIncidentIdsRef.current,
-          })
+        const activeIncidents = loadedIncidents.filter(
+          (i) => i.status === 'OPEN' || i.status === 'ACTIVE_RESPONSE'
         );
 
-        // Record all active incidents as known
-        activeIncidents.forEach((inc) => knownIncidentIdsRef.current.add(inc.id));
-
-        if (genuinelyNewAlert && !isAlarmPlayingRef.current) {
-          alertedIncidentIdsRef.current.add(genuinelyNewAlert.id);
-          emergencyAlarm.unlockAudio();
-          emergencyAlarm.playEmergencySiren();
-          setIsAlarmPlaying(true);
-          isAlarmPlayingRef.current = true;
-        } else if (activeIncidents.length === 0 && isAlarmPlayingRef.current) {
+        if (isInitialLoadRef.current) {
+          // On initial app mount or login:
+          // Populate baseline of existing incident IDs so they NEVER trigger auto-siren.
+          activeIncidents.forEach((inc) => {
+            knownIncidentIdsRef.current.add(inc.id);
+          });
+          isInitialLoadRef.current = false;
           emergencyAlarm.stopEmergencySiren();
           setIsAlarmPlaying(false);
           isAlarmPlayingRef.current = false;
+        } else {
+          // On subsequent polls or updates:
+          // Only trigger siren for a genuinely new incoming SOS incident
+          const genuinelyNewAlert = activeIncidents.find((inc) =>
+            shouldTriggerEmergencySiren({
+              incident: {
+                id: inc.id,
+                status: inc.status,
+                created_at: inc.created_at,
+                society: inc.society,
+              },
+              currentUser: currentUserRef.current,
+              isInitialLoad: false,
+              knownIncidentIds: knownIncidentIdsRef.current,
+              alertedIncidentIds: alertedIncidentIdsRef.current,
+              silencedIncidentIds: silencedIncidentIdsRef.current,
+            })
+          );
+
+          // Record all active incidents as known
+          activeIncidents.forEach((inc) => knownIncidentIdsRef.current.add(inc.id));
+
+          if (genuinelyNewAlert && !isAlarmPlayingRef.current) {
+            alertedIncidentIdsRef.current.add(genuinelyNewAlert.id);
+            emergencyAlarm.unlockAudio();
+            emergencyAlarm.playEmergencySiren();
+            setIsAlarmPlaying(true);
+            isAlarmPlayingRef.current = true;
+          } else if (activeIncidents.length === 0 && isAlarmPlayingRef.current) {
+            emergencyAlarm.stopEmergencySiren();
+            setIsAlarmPlaying(false);
+            isAlarmPlayingRef.current = false;
+          }
         }
-      }
+      } while (pendingRefreshRef.current);
     } catch (err) {
       console.warn('[Sync] Could not refresh authoritative state:', err);
+    } finally {
+      isRefreshingRef.current = false;
     }
   }, []);
 
@@ -343,15 +355,17 @@ export default function App() {
   };
 
   const handleSOSCreated = (newIncident: Incident) => {
+    // Immediately update local state for instant responsive feedback
+    setIncidents((prev) => [newIncident, ...prev.filter((i) => i.id !== newIncident.id)]);
     knownIncidentIdsRef.current.add(newIncident.id);
     alertedIncidentIdsRef.current.add(newIncident.id);
-    refreshData();
     setSelectedIncident(newIncident);
     setCurrentTab('incidents');
     emergencyAlarm.unlockAudio();
     emergencyAlarm.playEmergencySiren();
     setIsAlarmPlaying(true);
     isAlarmPlayingRef.current = true;
+    refreshData();
 
     // Instantaneously broadcast to Firebase Firestore for sub-second cross-device sounding
     broadcastAlertToFirestore({
@@ -387,6 +401,16 @@ export default function App() {
       setSelectedIncident(inc);
       setCurrentTab('incidents');
     }
+  };
+
+  const handleIncidentUpdated = (updatedIncident?: Incident) => {
+    if (updatedIncident && updatedIncident.id) {
+      setIncidents((prev) =>
+        prev.map((inc) => (inc.id === updatedIncident.id ? updatedIncident : inc))
+      );
+      setSelectedIncident((prev) => (prev && prev.id === updatedIncident.id ? updatedIncident : prev));
+    }
+    refreshData();
   };
 
   const toggleAlarmSound = () => {
@@ -536,7 +560,7 @@ export default function App() {
               incidents={incidents}
               selectedIncident={selectedIncident}
               onSelectIncident={setSelectedIncident}
-              onIncidentUpdated={refreshData}
+              onIncidentUpdated={handleIncidentUpdated}
             />
           )}
 

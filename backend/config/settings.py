@@ -103,8 +103,8 @@ DB_CONN_MAX_AGE = int(os.getenv('DB_CONN_MAX_AGE', '600'))
 
 RUNNING_TESTS = 'test' in sys.argv
 
-if RUNNING_TESTS or (_env_use_sqlite is not None and _env_use_sqlite.strip().lower() in ('true', '1', 'yes')):
-    # 1. Automated tests or explicit local dev SQLite toggle
+if RUNNING_TESTS:
+    # 1. Automated tests always use local isolated SQLite
     DB_ENGINE = 'django.db.backends.sqlite3'
     DATABASES = {
         'default': {
@@ -129,6 +129,15 @@ elif _env_database_url:
         DATABASES['default'].setdefault('OPTIONS', {})['sslmode'] = 'require'
         DATABASES['default']['OPTIONS'].setdefault('connect_timeout', 10)
     DB_ENGINE = DATABASES['default'].get('ENGINE', '')
+elif _env_use_sqlite is not None and _env_use_sqlite.strip().lower() in ('true', '1', 'yes'):
+    # 3. Explicit local dev SQLite toggle
+    DB_ENGINE = 'django.db.backends.sqlite3'
+    DATABASES = {
+        'default': {
+            'ENGINE': DB_ENGINE,
+            'NAME': BASE_DIR / 'db.sqlite3',
+        }
+    }
 elif (_env_use_sqlite is not None and _env_use_sqlite.strip().lower() in ('false', '0', 'no')) or (_env_db_engine and 'postgresql' in _env_db_engine.lower()):
     # 3. Environment-variable-based PostgreSQL for local or custom dev containers
     db_password = os.getenv('DB_PASSWORD')
